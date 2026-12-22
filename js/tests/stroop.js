@@ -69,7 +69,7 @@ export function runStroopTest(container, { onProgress, onComplete }) {
       <div class="stage-progress-fill" id="stroop-progress"></div>
     </div>
     <div class="stroop-stage">
-      <p class="stroop-prompt">Select the <strong>ink color</strong>, ignoring what the word reads</p>
+      <p class="stroop-prompt">Tap ink color</p>
       <div class="stroop-stimulus-box">
         <div class="stroop-word" id="stroop-word" aria-live="polite"></div>
         <div class="stroop-feedback-pill" id="stroop-feedback"></div>
@@ -107,7 +107,7 @@ export function runStroopTest(container, { onProgress, onComplete }) {
       return;
     }
     const trial = trials[currentIndex];
-    onProgress?.(`Trial ${currentIndex + 1} of ${TOTAL_TRIALS}`);
+    onProgress?.(`${currentIndex + 1}/${TOTAL_TRIALS}`);
     progressEl.style.width = `${(currentIndex / TOTAL_TRIALS) * 100}%`;
     feedbackEl.textContent = '';
     feedbackEl.className = 'stroop-feedback-pill';
@@ -154,10 +154,10 @@ export function runStroopTest(container, { onProgress, onComplete }) {
       },
       summaryItems: [
         { label: 'Accuracy', value: `${accuracy}%` },
-        { label: 'Incongruent RT', value: `${incongRT} ms` },
-        { label: 'Congruent RT', value: congRT ? `${congRT} ms` : '—' },
-        { label: 'Interference Cost', value: `${interference} ms` },
-        { label: 'Correct Trials', value: `${correctCount}/${TOTAL_TRIALS}` },
+        { label: 'Conflict RT', value: `${incongRT} ms` },
+        { label: 'Match RT', value: congRT ? `${congRT} ms` : '—' },
+        { label: 'Cost', value: `${interference} ms` },
+        { label: 'Hits', value: `${correctCount}/${TOTAL_TRIALS}` },
       ],
     });
   }
@@ -177,7 +177,7 @@ export function runStroopTest(container, { onProgress, onComplete }) {
       feedbackEl.className = 'stroop-feedback-pill is-ok';
       playCorrect();
     } else {
-      feedbackEl.textContent = `Ink was ${trial.inkObj.label}`;
+      feedbackEl.textContent = trial.inkObj.label;
       feedbackEl.className = 'stroop-feedback-pill is-err';
       playError();
     }

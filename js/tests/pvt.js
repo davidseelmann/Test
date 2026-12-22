@@ -24,6 +24,7 @@ function stdDev(values) {
 
 export function runPVTTest(container, { onProgress, onComplete }) {
   const startedAt = performance.now();
+  const guardUntil = startedAt + 220;
   const rts = [];
   let falseStarts = 0;
   let state = 'waiting'; // waiting | go | feedback | early | done
@@ -35,12 +36,12 @@ export function runPVTTest(container, { onProgress, onComplete }) {
     <div class="stage-progress-track">
       <div class="stage-progress-fill" id="pvt-progress-fill"></div>
     </div>
-    <div class="pvt-stage state-waiting" id="pvt-pad" role="button" tabindex="0" aria-label="Reaction pad. Wait for green, then tap or press Space.">
+    <div class="pvt-stage state-waiting" id="pvt-pad" role="button" tabindex="0" aria-label="Tap when green">
       <div class="pvt-headline" id="pvt-headline">Wait for green</div>
       <div class="pvt-rt" id="pvt-rt" hidden></div>
-      <div class="pvt-sub" id="pvt-sub">Tap anywhere here or press Space when the surface turns green</div>
+      <div class="pvt-sub" id="pvt-sub">Tap when green</div>
     </div>
-    <div class="pvt-trials-strip" id="pvt-chips" aria-label="Recorded reaction times">
+    <div class="pvt-trials-strip" id="pvt-chips" aria-label="Reaction times">
       ${Array.from({ length: TOTAL_TRIALS }, (_, i) => `<div class="pvt-chip" data-chip="${i}">—</div>`).join('')}
     </div>
   `;
@@ -60,7 +61,7 @@ export function runPVTTest(container, { onProgress, onComplete }) {
   }
 
   function updateProgress() {
-    onProgress?.(`Trial ${Math.min(rts.length + 1, TOTAL_TRIALS)} of ${TOTAL_TRIALS}`);
+    onProgress?.(`${Math.min(rts.length + 1, TOTAL_TRIALS)}/${TOTAL_TRIALS}`);
     progressFill.style.width = `${(rts.length / TOTAL_TRIALS) * 100}%`;
   }
 
@@ -71,7 +72,7 @@ export function runPVTTest(container, { onProgress, onComplete }) {
     pad.className = 'pvt-stage state-waiting';
     headline.textContent = 'Wait for green';
     rtEl.hidden = true;
-    sub.textContent = rts.length === 0 ? 'Keep your finger or thumb ready on Space or the surface' : 'Hold steady…';
+    sub.textContent = 'Tap when green';
     updateProgress();
 
     const delay = MIN_DELAY_MS + Math.random() * (MAX_DELAY_MS - MIN_DELAY_MS);
@@ -80,9 +81,9 @@ export function runPVTTest(container, { onProgress, onComplete }) {
       state = 'go';
       goTime = performance.now();
       pad.className = 'pvt-stage state-go';
-      headline.textContent = 'Tap now';
+      headline.textContent = 'TAP';
       rtEl.hidden = true;
-      sub.textContent = 'Space or tap';
+      sub.textContent = '';
       playGo();
     }, delay);
   }
@@ -116,18 +117,18 @@ export function runPVTTest(container, { onProgress, onComplete }) {
         trials: rts.map((t) => Math.round(t)),
       },
       summaryItems: [
-        { label: 'Median RT', value: `${med} ms` },
+        { label: 'Median', value: `${med} ms` },
         { label: 'Fastest', value: `${fastest} ms` },
-        { label: 'Mean RT', value: `${mean} ms` },
-        { label: 'Variability', value: `±${sd} ms` },
-        { label: 'Lapses (>500ms)', value: String(lapses) },
-        { label: 'False Starts', value: String(falseStarts) },
+        { label: 'Mean', value: `${mean} ms` },
+        { label: 'SD', value: `±${sd} ms` },
+        { label: 'Lapses', value: String(lapses) },
+        { label: 'Early', value: String(falseStarts) },
       ],
     });
   }
 
   function triggerResponse() {
-    if (destroyed || state === 'done' || state === 'feedback' || state === 'early') return;
+    if (destroyed || performance.now() < guardUntil || state === 'done' || state === 'feedback' || state === 'early') return;
 
     if (state === 'waiting') {
       clearTimer();
@@ -136,9 +137,9 @@ export function runPVTTest(container, { onProgress, onComplete }) {
       pad.className = 'pvt-stage state-early';
       headline.textContent = 'Too early';
       rtEl.hidden = true;
-      sub.textContent = 'Wait until the surface turns green — retrying trial';
+      sub.textContent = 'Wait for green';
       playError();
-      timerId = setTimeout(scheduleTrial, 1100);
+      timerId = setTimeout(scheduleTrial, 1000);
       return;
     }
 
@@ -150,9 +151,9 @@ export function runPVTTest(container, { onProgress, onComplete }) {
         pad.className = 'pvt-stage state-early';
         headline.textContent = 'Too early';
         rtEl.hidden = true;
-        sub.textContent = 'Anticipation detected (<100 ms) — retrying trial';
+        sub.textContent = 'Wait for green';
         playError();
-        timerId = setTimeout(scheduleTrial, 1100);
+        timerId = setTimeout(scheduleTrial, 1000);
         return;
       }
 
@@ -160,23 +161,23 @@ export function runPVTTest(container, { onProgress, onComplete }) {
       rts.push(rt);
       const chip = chips[rts.length - 1];
       if (chip) {
-        chip.textContent = `${rt} ms`;
+        chip.textContent = `${rt}`;
         chip.classList.add('is-done');
       }
 
       state = 'feedback';
       pad.className = 'pvt-stage state-feedback';
-      headline.textContent = rt > LAPSE_THRESHOLD_MS ? 'Slow response (lapse)' : 'Recorded';
+      headline.textContent = rt > LAPSE_THRESHOLD_MS ? 'Slow' : '';
       rtEl.textContent = `${rt} ms`;
       rtEl.hidden = false;
-      sub.textContent = rts.length >= TOTAL_TRIALS ? 'Calculating summary…' : `Trial ${rts.length} of ${TOTAL_TRIALS} complete`;
+      sub.textContent = `${rts.length}/${TOTAL_TRIALS}`;
       playSoftTick();
       progressFill.style.width = `${(rts.length / TOTAL_TRIALS) * 100}%`;
 
       if (rts.length >= TOTAL_TRIALS) {
-        timerId = setTimeout(finishTest, 750);
+        timerId = setTimeout(finishTest, 650);
       } else {
-        timerId = setTimeout(scheduleTrial, 850);
+        timerId = setTimeout(scheduleTrial, 750);
       }
     }
   }

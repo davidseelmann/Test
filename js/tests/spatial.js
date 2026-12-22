@@ -41,13 +41,13 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
   container.innerHTML = `
     <div class="spatial-stage">
       <div class="spatial-hud">
-        <span class="spatial-status" id="spatial-status">Watch the sequence</span>
-        <span class="spatial-lives" id="spatial-lives" aria-label="Lives remaining">
+        <span class="spatial-status" id="spatial-status">Watch</span>
+        <span class="spatial-lives" id="spatial-lives" aria-label="Lives">
           ${Array.from({ length: INITIAL_LIVES }, (_, i) => `<span class="life-dot" data-life="${i}"></span>`).join('')}
         </span>
       </div>
-      <div class="spatial-grid" id="spatial-grid" role="group" aria-label="Spatial memory grid"></div>
-      <p class="stroop-prompt" id="spatial-hint">Sequence length: <span class="mono" id="spatial-span-num">${span}</span></p>
+      <div class="spatial-grid" id="spatial-grid" role="group" aria-label="Memory grid"></div>
+      <p class="stroop-prompt" id="spatial-hint">Span <span class="mono" id="spatial-span-num">${span}</span></p>
     </div>
   `;
 
@@ -103,8 +103,8 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
     userIndex = 0;
     phase = 'showing';
     spanNumEl.textContent = String(span);
-    onProgress?.(`Span ${span} · ${size}×${size}`);
-    statusEl.textContent = 'Watch the sequence';
+    onProgress?.(`Span ${span}`);
+    statusEl.textContent = 'Watch';
     setTilesEnabled(false);
 
     // Slight pause before showing the first tile
@@ -122,7 +122,7 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
     const totalShowMs = 520 + sequence.length * (FLASH_MS + STEP_GAP_MS) + 120;
     schedule(() => {
       phase = 'input';
-      statusEl.textContent = 'Repeat the pattern';
+      statusEl.textContent = 'Repeat';
       setTilesEnabled(true);
     }, totalShowMs);
   }
@@ -159,10 +159,10 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
         correctTaps,
       },
       summaryItems: [
-        { label: 'Max Span', value: `${effectiveSpan} tiles` },
-        { label: 'Rounds Cleared', value: String(roundsCleared) },
-        { label: 'Tile Accuracy', value: `${accuracy}%` },
-        { label: 'Correct Taps', value: `${correctTaps}/${totalTaps}` },
+        { label: 'Span', value: `${effectiveSpan} tiles` },
+        { label: 'Cleared', value: String(roundsCleared) },
+        { label: 'Accuracy', value: `${accuracy}%` },
+        { label: 'Hits', value: `${correctTaps}/${totalTaps}` },
       ],
     });
   }
@@ -186,14 +186,14 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
         setTilesEnabled(false);
         maxSpanAchieved = Math.max(maxSpanAchieved, span);
         roundsCleared += 1;
-        statusEl.textContent = 'Exact match';
+        statusEl.textContent = 'Nice';
         schedule(() => playCorrect(), 120);
 
         if (span >= MAX_SPAN) {
           schedule(finishTest, 800);
         } else {
           span += 1;
-          schedule(startRound, 850);
+          schedule(startRound, 800);
         }
       }
     } else {
@@ -205,11 +205,11 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
       updateLives();
 
       if (lives <= 0) {
-        statusEl.textContent = 'Session complete';
-        schedule(finishTest, 850);
+        statusEl.textContent = 'Done';
+        schedule(finishTest, 750);
       } else {
-        statusEl.textContent = 'Missed step — trying again';
-        schedule(startRound, 1100);
+        statusEl.textContent = 'Retry';
+        schedule(startRound, 950);
       }
     }
   }

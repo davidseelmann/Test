@@ -1,4 +1,4 @@
-// Main application shell, hash router, test runner, and analysis view controller.
+// Cadence — minimal mobile-first one-tap controller.
 import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS, formatPrimaryValue } from './tests/catalog.js';
 import { runPVTTest } from './tests/pvt.js';
 import { runStroopTest } from './tests/stroop.js';
@@ -38,19 +38,27 @@ const TEST_RUNNERS = {
   trail: runTrailTest,
 };
 
+const TEST_ICONS = {
+  pvt: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+  stroop: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9.5" cy="9.5" r="5"/><circle cx="15" cy="14.5" r="5"/></svg>`,
+  spatial: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" fill="currentColor" fill-opacity="0.28"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" fill="currentColor" fill-opacity="0.28"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>`,
+  nback: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>`,
+  trail: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="17" r="2.5"/><circle cx="12" cy="7" r="2.5"/><circle cx="18" cy="15" r="2.5"/><line x1="7.3" y1="14.8" x2="10.7" y2="9.2"/><line x1="13.5" y1="9" x2="16.5" y2="13"/></svg>`,
+  analysis: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="20" x2="6" y2="13"/><line x1="12" y1="20" x2="12" y2="5"/><line x1="18" y1="20" x2="18" y2="9"/></svg>`,
+};
+
 const appRoot = document.getElementById('app-root');
 const soundToggle = document.getElementById('sound-toggle');
-const footerCount = document.getElementById('footer-session-count');
 const toastRegion = document.getElementById('toast-region');
 
-let state = {
+const state = {
   sessions: [],
   prefs: { soundEnabled: true },
   activeTestHandle: null,
   samplePreview: false,
   analysisFilterTest: 'all',
   analysisRangeDays: 0,
-  circadianMode: 'blocks', // blocks | hours
+  circadianMode: 'blocks',
 };
 
 function showToast(message) {
@@ -60,26 +68,22 @@ function showToast(message) {
   toastRegion.appendChild(el);
   setTimeout(() => {
     el.style.opacity = '0';
-    el.style.transition = 'opacity 220ms ease';
-    setTimeout(() => el.remove(), 240);
-  }, 2400);
-}
-
-function updateFooterCount() {
-  const n = state.sessions.length;
-  footerCount.textContent = `${n} ${n === 1 ? 'session' : 'sessions'} logged`;
+    el.style.transition = 'opacity 200ms ease';
+    setTimeout(() => el.remove(), 220);
+  }, 2000);
 }
 
 function updateNav(active) {
-  document.querySelectorAll('.nav-link').forEach((link) => {
-    const isActive = link.dataset.nav === active;
-    link.classList.toggle('is-active', isActive);
-    if (isActive) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
+  document.querySelectorAll('.bottom-tab').forEach((tab) => {
+    const isActive = tab.dataset.nav === active;
+    tab.classList.toggle('is-active', isActive);
+    if (isActive) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
   });
 }
 
 function cleanupActiveTest() {
+  document.body.classList.remove('is-playing');
   if (state.activeTestHandle) {
     try {
       state.activeTestHandle.destroy();
@@ -92,7 +96,7 @@ function cleanupActiveTest() {
 
 function formatDateTime(ts) {
   const d = new Date(ts);
-  const dateStr = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const dateStr = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const timeStr = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return `${dateStr} · ${timeStr}`;
 }
@@ -110,121 +114,78 @@ function downloadFile(filename, content, mime) {
 }
 
 // ==========================================================================
-// 1. Tests Catalog View (#tests)
+// 1. One-Tap Launcher View (#tests)
 // ==========================================================================
 
 function renderCatalogView() {
   cleanupActiveTest();
   updateNav('tests');
-  updateFooterCount();
+  appRoot.classList.remove('is-analysis');
 
   const now = new Date();
-  const block = timeBlockForHour(now.getHours());
+  const dayStr = now.toLocaleDateString(undefined, { weekday: 'short' });
   const timeStr = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  const dayStr = now.toLocaleDateString(undefined, { weekday: 'long' });
+  const total = state.sessions.length;
+  const quickStats = total >= 3 ? analyzeSessions(state.sessions) : null;
+  const statusRight = quickStats?.peakBlock
+    ? `Peak ${quickStats.peakBlock.label}`
+    : `${total} ${total === 1 ? 'run' : 'runs'}`;
 
-  const quickStats = state.sessions.length >= 3 ? analyzeSessions(state.sessions) : null;
-  const peakText = quickStats?.peakBlock
-    ? `${quickStats.peakBlock.label} (${quickStats.peakBlock.rangeLabel})`
-    : 'Log a few sessions';
-
-  const cardsHtml = TEST_CATALOG.map((test) => {
-    const testSessions = state.sessions.filter((s) => s.testId === test.id);
-    const latest = testSessions.length ? testSessions[testSessions.length - 1] : null;
-    const avgScore = testSessions.length
-      ? Math.round(testSessions.reduce((a, b) => a + b.score, 0) / testSessions.length)
-      : null;
+  const tilesHtml = TEST_CATALOG.map((test) => {
+    const runs = state.sessions.filter((s) => s.testId === test.id);
+    const latest = runs.length ? runs[runs.length - 1] : null;
+    const sub = latest ? formatPrimaryValue(test.id, latest.primaryMetric) : test.hint;
 
     return `
-      <button type="button" class="test-card" id="card-${test.id}" data-launch="${test.id}">
-        <div class="test-card-top">
-          <div class="test-card-meta">
-            <span class="domain-label">
-              <span class="domain-dot" style="background:${test.accent}"></span>
-              ${test.domain}
-            </span>
-            <span class="duration-label">${test.durationLabel}</span>
-          </div>
-          <h2>${test.name}</h2>
-          <p>${test.description}</p>
-        </div>
-        <div class="test-card-footer">
-          <div class="card-stat">
-            <span class="card-stat-label">${latest ? `Last · ${testSessions.length} ${testSessions.length === 1 ? 'run' : 'runs'}` : 'Baseline'}</span>
-            <span class="card-stat-value ${latest ? '' : 'is-empty'}">
-              ${latest ? `${formatPrimaryValue(test.id, latest.primaryMetric)} (${avgScore} avg)` : 'Not tested yet'}
-            </span>
-          </div>
-          <span class="card-action">
-            Start
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="5" y1="12" x2="19" y2="12" />
-              <polyline points="12 5 19 12 12 19" />
-            </svg>
+      <button type="button" class="launcher-tile" id="card-${test.id}" data-launch="${test.id}">
+        <div class="tile-top">
+          <span class="tile-icon" style="background:${test.accentSoft};color:${test.accent}">
+            ${TEST_ICONS[test.id]}
           </span>
+          <span class="tile-badge">${test.durationLabel}</span>
+        </div>
+        <div class="tile-body">
+          <span class="tile-title">${test.name}</span>
+          <span class="tile-sub ${latest ? 'mono' : ''}">${sub}</span>
         </div>
       </button>
     `;
   }).join('');
 
   appRoot.innerHTML = `
-    <section class="view-enter">
-      <div class="catalog-hero">
-        <h1>Measure your sharpest hours.</h1>
-        <p class="catalog-lead">
-          Brief, independent cognitive checks you can drop in for anytime — one test takes under a minute. Over days and weeks, Cadence maps how your attention, speed, and memory shift across the clock.
-        </p>
+    <section class="launcher-view view-enter">
+      <div class="launcher-status">
+        <span class="mono">${dayStr} ${timeStr}</span>
+        <span class="launcher-peak">${statusRight}</span>
       </div>
 
-      <div class="context-strip" aria-label="Current session context">
-        <div class="context-strip-metrics">
-          <div class="strip-item">
-            <span class="strip-label">Now</span>
-            <span class="strip-value">${dayStr}, ${timeStr}</span>
+      <div class="launcher-grid" role="group" aria-label="Games and analysis">
+        ${tilesHtml}
+        <a href="#analysis" class="launcher-tile is-analysis-tile" id="card-analysis">
+          <div class="tile-top">
+            <span class="tile-icon is-sage">
+              ${TEST_ICONS.analysis}
+            </span>
+            <span class="tile-badge">${total}</span>
           </div>
-          <div class="strip-item">
-            <span class="strip-label">Window</span>
-            <span class="strip-value">${block.label}</span>
+          <div class="tile-body">
+            <span class="tile-title">Analysis</span>
+            <span class="tile-sub">${total > 0 ? 'Trends & peak' : 'View charts'}</span>
           </div>
-          <div class="strip-item">
-            <span class="strip-label">Logged</span>
-            <span class="strip-value">${state.sessions.length} ${state.sessions.length === 1 ? 'session' : 'sessions'}</span>
-          </div>
-          <div class="strip-item">
-            <span class="strip-label">Peak so far</span>
-            <span class="strip-value is-insight">${peakText}</span>
-          </div>
-        </div>
-        <a href="#analysis" class="strip-cta" id="catalog-analysis-cta">
-          Open Analysis
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="9 18 15 12 9 6" />
-          </svg>
         </a>
       </div>
-
-      <div class="test-grid">
-        ${cardsHtml}
-      </div>
-
-      <aside class="science-section">
-        <h3>Why five short tests?</h3>
-        <p>
-          Alertness, working memory, and executive control do not always peak at the exact same hour. Raw reaction speed often sharpens quickly in the morning, while visuospatial memory and flexible task-switching can stay resilient later in the day. Testing any single task whenever you have 30 seconds builds a realistic map you can actually plan meetings and presentations around.
-        </p>
-      </aside>
     </section>
   `;
 
-  appRoot.querySelectorAll('[data-launch]').forEach((card) => {
-    card.addEventListener('click', () => {
-      window.location.hash = `#test/${card.dataset.launch}`;
+  appRoot.querySelectorAll('[data-launch]').forEach((tile) => {
+    tile.addEventListener('click', () => {
+      window.location.hash = `#test/${tile.dataset.launch}`;
     });
   });
 }
 
 // ==========================================================================
-// 2. Test Runner View (#test/<id>)
+// 2. Direct One-Tap Test Runner (#test/<id>)
 // ==========================================================================
 
 function renderTestView(testId) {
@@ -235,15 +196,16 @@ function renderTestView(testId) {
     return;
   }
   updateNav('tests');
+  appRoot.classList.remove('is-analysis');
 
   appRoot.innerHTML = `
     <section class="stage-shell view-enter">
       <div class="stage-topbar">
-        <a href="#tests" class="back-link" id="stage-back-link">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <a href="#tests" class="back-link" id="stage-back-link" aria-label="Back">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6" />
           </svg>
-          All tests
+          <span>${test.name}</span>
         </a>
         <span class="stage-progress-text" id="stage-progress-text">${test.durationLabel}</span>
       </div>
@@ -254,44 +216,10 @@ function renderTestView(testId) {
   const stageCard = appRoot.querySelector('#stage-card');
   const progressText = appRoot.querySelector('#stage-progress-text');
 
-  function showIntro() {
-    cleanupActiveTest();
-    progressText.textContent = test.durationLabel;
-    stageCard.innerHTML = `
-      <div class="test-intro">
-        <div class="test-intro-header">
-          <span class="domain-label">
-            <span class="domain-dot" style="background:${test.accent}"></span>
-            ${test.domain}
-          </span>
-          <h1>${test.name}</h1>
-          <p class="test-intro-desc">${test.description}</p>
-        </div>
-
-        <div class="intro-instructions">
-          <span class="intro-instructions-title">How it works</span>
-          <p>${test.instructions}</p>
-        </div>
-
-        <p class="intro-science">${test.scienceBrief}</p>
-
-        <div class="intro-actions">
-          <span class="shortcut-hint">
-            <span class="kbd">${test.shortcutHint}</span>
-          </span>
-          <button type="button" class="btn btn-primary btn-lg" id="start-test-btn">
-            Begin test
-          </button>
-        </div>
-      </div>
-    `;
-
-    stageCard.querySelector('#start-test-btn').addEventListener('click', startRun);
-  }
-
   function startRun() {
     cleanupActiveTest();
-    progressText.textContent = 'Starting…';
+    document.body.classList.add('is-playing');
+    progressText.textContent = '';
     const runner = TEST_RUNNERS[testId];
     state.activeTestHandle = runner(stageCard, {
       onProgress: (text) => {
@@ -299,7 +227,6 @@ function renderTestView(testId) {
       },
       onComplete: (result) => {
         cleanupActiveTest();
-        // Compare against previous baseline for this test before saving
         const prior = state.sessions.filter((s) => s.testId === testId);
         const priorAvg = prior.length
           ? prior.reduce((a, b) => a + b.score, 0) / prior.length
@@ -314,20 +241,19 @@ function renderTestView(testId) {
           durationMs: result.durationMs,
         });
         state.sessions = saveSession(record);
-        updateFooterCount();
         showResult(record, result.summaryItems, priorAvg);
       },
     });
   }
 
   function showResult(record, summaryItems, priorAvg) {
-    progressText.textContent = 'Saved to browser';
+    progressText.textContent = 'Saved';
     const delta = priorAvg !== null ? Math.round(record.score - priorAvg) : null;
-    let deltaHtml = '<span class="result-delta is-flat">First baseline saved</span>';
+    let deltaHtml = '<span class="result-delta is-flat">Baseline</span>';
     if (delta !== null) {
-      if (delta > 0) deltaHtml = `<span class="result-delta is-up">+${delta} vs your avg</span>`;
-      else if (delta < 0) deltaHtml = `<span class="result-delta is-down">${delta} vs your avg</span>`;
-      else deltaHtml = '<span class="result-delta is-flat">Matches your avg</span>';
+      if (delta > 0) deltaHtml = `<span class="result-delta is-up">+${delta}</span>`;
+      else if (delta < 0) deltaHtml = `<span class="result-delta is-down">${delta}</span>`;
+      else deltaHtml = '<span class="result-delta is-flat">±0</span>';
     }
 
     const metricsHtml = summaryItems.map((m) => `
@@ -343,16 +269,11 @@ function renderTestView(testId) {
 
     stageCard.innerHTML = `
       <div class="result-view">
-        <div class="result-header">
-          <div class="result-title-group">
-            <span class="result-kicker">${test.domain}</span>
-            <h1>${test.name} complete</h1>
-            <p class="result-timestamp">${formatDateTime(record.timestamp)} · ${timeBlockForHour(record.localHour).label} window</p>
-          </div>
-          <div class="result-score-block">
-            <div class="result-score-num">${record.score}</div>
-            <div class="result-score-label">Performance Index</div>
+        <div class="result-hero">
+          <div class="result-score-num">${record.score}</div>
+          <div class="result-meta-row">
             ${deltaHtml}
+            <span class="result-timestamp">${timeBlockForHour(record.localHour).label}</span>
           </div>
         </div>
 
@@ -361,16 +282,15 @@ function renderTestView(testId) {
         </div>
 
         <div class="tags-section">
-          <div class="tags-label">Optional context <span>— tap any that apply to enrich your analysis</span></div>
           <div class="tag-pills" id="result-tag-pills">
             ${tagsHtml}
           </div>
         </div>
 
         <div class="result-actions">
-          <button type="button" class="btn btn-primary" id="result-again-btn">Run again</button>
-          <a href="#analysis" class="btn btn-secondary" id="result-analysis-btn">View Analysis</a>
-          <a href="#tests" class="btn btn-ghost" id="result-home-btn">Another test</a>
+          <button type="button" class="btn btn-primary" id="result-again-btn">Again</button>
+          <a href="#tests" class="btn btn-secondary" id="result-home-btn">Home</a>
+          <a href="#analysis" class="btn btn-ghost" id="result-analysis-btn">Analysis</a>
         </div>
       </div>
     `;
@@ -395,17 +315,17 @@ function renderTestView(testId) {
     stageCard.querySelector('#result-again-btn').addEventListener('click', startRun);
   }
 
-  showIntro();
+  startRun();
 }
 
 // ==========================================================================
-// 3. Analysis View (#analysis)
+// 3. Streamlined Analysis View (#analysis)
 // ==========================================================================
 
 function renderAnalysisView() {
   cleanupActiveTest();
   updateNav('analysis');
-  updateFooterCount();
+  appRoot.classList.add('is-analysis');
 
   const sourceSessions = state.samplePreview ? generateSampleSessions() : state.sessions;
   const analysis = analyzeSessions(sourceSessions, {
@@ -415,7 +335,7 @@ function renderAnalysisView() {
   const storage = getStorageStatus();
 
   const filterPillsHtml = [
-    { id: 'all', label: 'All tests' },
+    { id: 'all', label: 'All' },
     ...TEST_CATALOG.map((t) => ({ id: t.id, label: t.shortName })),
   ].map((p) => `
     <button type="button" class="filter-pill ${state.analysisFilterTest === p.id ? 'is-active' : ''}" data-filter="${p.id}">
@@ -425,8 +345,8 @@ function renderAnalysisView() {
 
   const sampleBannerHtml = state.samplePreview ? `
     <div class="sample-banner" id="sample-preview-banner">
-      <span><strong>Sample Preview Mode</strong> — viewing 64 illustrative sessions to preview insights and charts. Your real browser data (${state.sessions.length} ${state.sessions.length === 1 ? 'session' : 'sessions'}) is untouched.</span>
-      <button type="button" class="btn btn-secondary btn-sm" id="exit-sample-btn">Exit preview</button>
+      <span>Sample data · real data untouched</span>
+      <button type="button" class="btn btn-secondary btn-sm" id="exit-sample-btn">Exit</button>
     </div>
   ` : '';
 
@@ -436,37 +356,25 @@ function renderAnalysisView() {
   if (!hasData) {
     bodyHtml = `
       <div class="empty-state">
-        <h2>No sessions ${state.analysisFilterTest === 'all' ? 'logged yet' : 'for this filter'}</h2>
-        <p>
-          Complete a quick 30-second test at a few different times of day to unlock your circadian curve, weekday rhythm, and scheduling recommendations.
-        </p>
+        <h2>No runs yet</h2>
         <div class="empty-actions">
-          <a href="#tests" class="btn btn-primary">Take a test</a>
-          <button type="button" class="btn btn-secondary" id="empty-sample-btn">Preview with sample data</button>
+          <a href="#tests" class="btn btn-primary">Play</a>
+          <button type="button" class="btn btn-secondary" id="empty-sample-btn">Sample</button>
         </div>
       </div>
     `;
   } else {
-    const conf = analysis.confidence;
-    const peakBlockVal = analysis.peakBlock ? `${analysis.peakBlock.label}` : '—';
-    const peakBlockDetail = analysis.peakBlock
-      ? `${analysis.peakBlock.rangeLabel} · avg ${Math.round(analysis.peakBlock.mean)} (n=${analysis.peakBlock.n})`
-      : 'Need more sessions';
+    const peakVal = analysis.peakBlock ? analysis.peakBlock.label : '—';
+    const peakSub = analysis.peakBlock ? analysis.peakBlock.shortRange : '';
 
-    const bestDayVal = analysis.bestDay ? analysis.bestDay.full : '—';
-    let bestDayDetail = analysis.bestDay ? `Avg ${Math.round(analysis.bestDay.mean)} (n=${analysis.bestDay.n})` : 'Test across more days';
-    if (analysis.weekdayVsWeekend.weekday.n >= 2 && analysis.weekdayVsWeekend.weekend.n >= 2) {
-      bestDayDetail += ` · Wkday ${Math.round(analysis.weekdayVsWeekend.weekday.mean)} vs Wkend ${Math.round(analysis.weekdayVsWeekend.weekend.mean)}`;
-    }
+    const dayVal = analysis.bestDay ? analysis.bestDay.short : '—';
+    const daySub = analysis.bestDay ? `${Math.round(analysis.bestDay.mean)}` : '';
 
-    const rhythmVal = analysis.chronotype || `${Math.round(analysis.overall.mean)} avg index`;
-    const rhythmDetail = analysis.overall.n >= 2
-      ? `Median ${Math.round(analysis.overall.median)} · Best ${Math.round(analysis.overall.max)} across ${analysis.overall.n} sessions`
-      : '1 session recorded so far';
+    const avgVal = analysis.overall.mean !== null ? String(Math.round(analysis.overall.mean)) : '—';
+    const avgSub = `n=${analysis.overall.n}`;
 
     const guidanceHtml = analysis.guidance.length ? `
-      <section class="guidance-panel" aria-label="Scheduling guidance">
-        <h2>Planning guidance</h2>
+      <section class="guidance-panel" aria-label="Insights">
         <ul class="guidance-list">
           ${analysis.guidance.map((g) => `
             <li class="guidance-item">
@@ -483,10 +391,10 @@ function renderAnalysisView() {
         <div class="domain-row-top">
           <span class="domain-row-name">
             <span class="domain-dot" style="background:${d.test.accent}"></span>
-            ${d.test.shortName} <span style="color:var(--ink-muted);font-weight:400;font-size:0.78rem;">${d.test.domain}</span>
+            ${d.test.shortName}
           </span>
           <span class="domain-row-meta">
-            ${d.n > 0 ? `${Math.round(d.mean)} avg · n=${d.n}${d.bestBlock ? ` · Peak ${d.bestBlock.label}` : ''}` : 'No runs'}
+            ${d.n > 0 ? `${Math.round(d.mean)}${d.bestBlock ? ` · ${d.bestBlock.label}` : ''}` : '—'}
           </span>
         </div>
         <div class="domain-bar-track">
@@ -508,37 +416,34 @@ function renderAnalysisView() {
                 <div class="tag-impact-bar ${isPos ? 'is-pos' : 'is-neg'}"
                   style="${isPos ? `left:50%;width:${pct.toFixed(1)}%` : `right:50%;width:${pct.toFixed(1)}%`}"></div>
               </div>
-              <span class="tag-impact-delta ${isPos ? 'is-pos' : 'is-neg'}">${isPos ? '+' : ''}${Math.round(t.delta)} (n=${t.n})</span>
+              <span class="tag-impact-delta ${isPos ? 'is-pos' : 'is-neg'}">${isPos ? '+' : ''}${Math.round(t.delta)} (${t.n})</span>
             </div>
           `;
         }).join('')}
       </div>
-    ` : '<div class="chart-empty" style="min-height:110px;">Tag sessions after completing a test (e.g., Caffeinated, Well-rested, Post-meal) to compare their impact.</div>';
+    ` : '<div class="chart-empty">No tags yet</div>';
 
-    // History table (most recent 40 rows)
     const recentRows = [...analysis.filtered].reverse().slice(0, 40).map((s) => {
       const test = TEST_MAP[s.testId];
       const tags = (s.tags || []).map((id) => `<span class="mini-tag">${id.replace('-', ' ')}</span>`).join('');
       return `
         <tr>
-          <td class="mono" style="white-space:nowrap;font-size:0.8rem;">${formatDateTime(s.timestamp)}</td>
+          <td class="mono" style="white-space:nowrap;font-size:0.78rem;">${formatDateTime(s.timestamp)}</td>
           <td>
-            <span style="display:inline-flex;align-items:center;gap:7px;">
+            <span style="display:inline-flex;align-items:center;gap:6px;">
               <span class="domain-dot" style="background:${test?.accent || '#2D5A4C'}"></span>
               ${test?.shortName || s.testId}
             </span>
           </td>
           <td class="mono" style="font-weight:600;">${s.score}</td>
           <td class="mono" style="color:var(--ink-secondary);">${formatPrimaryValue(s.testId, s.primaryMetric)}</td>
-          <td><div class="table-tags">${tags || '<span style="color:var(--ink-muted)">—</span>'}</div></td>
+          <td><div class="table-tags">${tags || ''}</div></td>
           <td style="text-align:right;">
             ${state.samplePreview ? '' : `
-              <button type="button" class="row-delete-btn" data-delete-id="${s.id}" aria-label="Delete session" title="Delete session">
+              <button type="button" class="row-delete-btn" data-delete-id="${s.id}" aria-label="Delete" title="Delete">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="3 6 5 6 21 6" />
                   <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                  <path d="M10 11v6" />
-                  <path d="M14 11v6" />
                 </svg>
               </button>
             `}
@@ -550,22 +455,19 @@ function renderAnalysisView() {
     bodyHtml = `
       <div class="insights-grid">
         <div class="insight-card">
-          <div class="insight-kicker">
-            <span>Peak Window</span>
-            <span class="confidence-tag is-${conf.level}">${conf.label}</span>
-          </div>
-          <div class="insight-value">${peakBlockVal}</div>
-          <div class="insight-detail">${peakBlockDetail}</div>
+          <span class="insight-kicker">Peak</span>
+          <div class="insight-value">${peakVal}</div>
+          <div class="insight-detail mono">${peakSub}</div>
         </div>
         <div class="insight-card">
-          <div class="insight-kicker"><span>Strongest Day</span></div>
-          <div class="insight-value">${bestDayVal}</div>
-          <div class="insight-detail">${bestDayDetail}</div>
+          <span class="insight-kicker">Best Day</span>
+          <div class="insight-value">${dayVal}</div>
+          <div class="insight-detail mono">${daySub}</div>
         </div>
         <div class="insight-card">
-          <div class="insight-kicker"><span>Cognitive Rhythm</span></div>
-          <div class="insight-value">${rhythmVal}</div>
-          <div class="insight-detail">${rhythmDetail}</div>
+          <span class="insight-kicker">Avg</span>
+          <div class="insight-value mono">${avgVal}</div>
+          <div class="insight-detail mono">${avgSub}</div>
         </div>
       </div>
 
@@ -574,40 +476,26 @@ function renderAnalysisView() {
       <div class="charts-stack">
         <article class="chart-card">
           <div class="chart-card-head">
-            <div>
-              <h2>Time of day curve</h2>
-              <p class="chart-card-desc">Compare your mean index across circadian windows or hour by hour.</p>
-            </div>
+            <h2>Time of day</h2>
             <div class="mode-toggle" role="group" aria-label="Chart granularity">
               <button type="button" id="mode-blocks-btn" class="${state.circadianMode === 'blocks' ? 'is-active' : ''}">Blocks</button>
               <button type="button" id="mode-hours-btn" class="${state.circadianMode === 'hours' ? 'is-active' : ''}">Hourly</button>
             </div>
           </div>
           <div class="chart-container" id="chart-circadian"></div>
-          <div class="chart-legend">
-            <span class="legend-item"><span class="legend-swatch" style="background:#2D5A4C"></span>Peak window</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#B8503A"></span>Lowest window</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#8E897F"></span>Dashed line = overall average</span>
-          </div>
         </article>
 
         <div class="charts-two-col">
           <article class="chart-card">
             <div class="chart-card-head">
-              <div>
-                <h2>Weekday vs. weekend</h2>
-                <p class="chart-card-desc">Spot which days support demanding thinking best.</p>
-              </div>
+              <h2>By day</h2>
             </div>
             <div class="chart-container" id="chart-weekday"></div>
           </article>
 
           <article class="chart-card">
             <div class="chart-card-head">
-              <div>
-                <h2>Trend over time</h2>
-                <p class="chart-card-desc">Individual sessions with 5-session rolling average.</p>
-              </div>
+              <h2>Trend</h2>
             </div>
             <div class="chart-container" id="chart-trend"></div>
           </article>
@@ -615,12 +503,9 @@ function renderAnalysisView() {
 
         <article class="chart-card">
           <div class="chart-card-head">
-            <div>
-              <h2>Optimal meeting heatmap</h2>
-              <p class="chart-card-desc">Every day of the week cross-referenced with six time-of-day windows.</p>
-            </div>
+            <h2>Heatmap</h2>
             <div class="heatmap-scale" aria-hidden="true">
-              <span>Lower</span>
+              <span>Low</span>
               <span class="heatmap-scale-bar">
                 <span style="background:rgb(243,229,217)"></span>
                 <span style="background:rgb(232,236,226)"></span>
@@ -638,20 +523,14 @@ function renderAnalysisView() {
         <div class="charts-two-col">
           <article class="chart-card">
             <div class="chart-card-head">
-              <div>
-                <h2>By cognitive domain</h2>
-                <p class="chart-card-desc">Average index and peak time window per task.</p>
-              </div>
+              <h2>Domains</h2>
             </div>
             <div class="domain-bars">${domainBarsHtml}</div>
           </article>
 
           <article class="chart-card">
             <div class="chart-card-head">
-              <div>
-                <h2>Context correlations</h2>
-                <p class="chart-card-desc">Average score difference when a tag is present vs. absent.</p>
-              </div>
+              <h2>Tags</h2>
             </div>
             ${tagImpactHtml}
           </article>
@@ -660,17 +539,17 @@ function renderAnalysisView() {
 
       <section class="history-card">
         <div class="history-head">
-          <h2>Session log</h2>
-          <span class="duration-label">${analysis.filtered.length} ${analysis.filtered.length === 1 ? 'record' : 'records'}${analysis.filtered.length > 40 ? ' (showing latest 40)' : ''}</span>
+          <h2>History</h2>
+          <span class="duration-label">${analysis.filtered.length}</span>
         </div>
         <div class="table-scroll">
           <table class="history-table">
             <thead>
               <tr>
-                <th>Date & Time</th>
-                <th>Test</th>
-                <th>Index</th>
-                <th>Key Metric</th>
+                <th>When</th>
+                <th>Game</th>
+                <th>Score</th>
+                <th>Metric</th>
                 <th>Tags</th>
                 <th></th>
               </tr>
@@ -685,67 +564,43 @@ function renderAnalysisView() {
   appRoot.innerHTML = `
     <section class="view-enter">
       <div class="analysis-header">
-        <div>
-          <h1>Your cognitive rhythm</h1>
-          <p class="analysis-subtitle">Patterns across time of day, weekdays, and state tags to help schedule deep work and presentations.</p>
-        </div>
-        <div class="sample-toggle-wrap">
-          <button type="button" class="btn ${state.samplePreview ? 'btn-primary' : 'btn-secondary'} btn-sm" id="sample-toggle-btn">
-            ${state.samplePreview ? 'Viewing sample data' : 'Sample preview'}
-          </button>
-        </div>
+        <h1>Analysis</h1>
+        <button type="button" class="btn ${state.samplePreview ? 'btn-primary' : 'btn-secondary'} btn-sm" id="sample-toggle-btn">
+          ${state.samplePreview ? 'Sample on' : 'Sample'}
+        </button>
       </div>
 
       ${sampleBannerHtml}
 
       <div class="filter-bar">
-        <div class="filter-pills" role="group" aria-label="Filter by test">
+        <div class="filter-pills" role="group" aria-label="Filter">
           ${filterPillsHtml}
         </div>
-        <select class="filter-select" id="range-select" aria-label="Date range filter">
-          <option value="0" ${state.analysisRangeDays === 0 ? 'selected' : ''}>All time</option>
-          <option value="30" ${state.analysisRangeDays === 30 ? 'selected' : ''}>Last 30 days</option>
-          <option value="7" ${state.analysisRangeDays === 7 ? 'selected' : ''}>Last 7 days</option>
+        <select class="filter-select" id="range-select" aria-label="Range">
+          <option value="0" ${state.analysisRangeDays === 0 ? 'selected' : ''}>All</option>
+          <option value="30" ${state.analysisRangeDays === 30 ? 'selected' : ''}>30d</option>
+          <option value="7" ${state.analysisRangeDays === 7 ? 'selected' : ''}>7d</option>
         </select>
       </div>
 
       ${bodyHtml}
 
-      <section class="data-card" aria-label="Browser storage and data backup">
-        <div class="data-card-top">
-          <div>
-            <h2>Local storage & backups</h2>
-            <p class="data-card-desc">
-              Every session lives solely inside this browser — never sent to a server. Cadence stores your complete log in localStorage, mirrors it to IndexedDB, and keeps a compact recent backup in persistent cookies (400-day expiry).
-            </p>
-          </div>
-        </div>
-        <div class="storage-badges">
-          <span class="storage-status-item">
-            <span class="status-dot ${storage.localStorageAvailable ? '' : 'is-off'}"></span>
-            localStorage: ${storage.totalSessions} saved
-          </span>
-          <span class="storage-status-item">
-            <span class="status-dot ${storage.cookieActive ? '' : 'is-off'}"></span>
-            Cookie backup: ${storage.cookieSessionCount} recent (${storage.cookieBytes}/${storage.cookieLimit} B)
-          </span>
-          <span class="storage-status-item">
-            <span class="status-dot ${storage.idbActive ? '' : 'is-off'}"></span>
-            IndexedDB mirror: ${storage.idbActive ? 'active' : 'standby'}
-          </span>
+      <section class="data-card" aria-label="Data">
+        <div class="data-header-row">
+          <h2>Data</h2>
+          <span class="data-inline-status mono">Local ${storage.totalSessions} · Cookie ${storage.cookieSessionCount} · ${storage.idbActive ? 'IDB' : 'No IDB'}</span>
         </div>
         <div class="data-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="export-json-btn">Export JSON</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="export-csv-btn">Export CSV</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="import-json-btn">Import JSON</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="export-json-btn">JSON</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="export-csv-btn">CSV</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="import-json-btn">Import</button>
           <input type="file" id="import-file-input" accept="application/json,.json" hidden />
-          <button type="button" class="btn btn-danger-ghost" id="clear-data-btn">Clear all data</button>
+          <button type="button" class="btn btn-danger-ghost btn-sm" id="clear-data-btn">Clear</button>
         </div>
       </section>
     </section>
   `;
 
-  // Render SVGs if data exists
   if (hasData) {
     renderCircadianChart(appRoot.querySelector('#chart-circadian'), analysis, state.circadianMode);
     renderWeekdayChart(appRoot.querySelector('#chart-weekday'), analysis);
@@ -763,15 +618,13 @@ function renderAnalysisView() {
 
     appRoot.querySelectorAll('[data-delete-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const id = btn.dataset.deleteId;
-        state.sessions = deleteSession(id);
-        showToast('Session removed');
+        state.sessions = deleteSession(btn.dataset.deleteId);
+        showToast('Deleted');
         renderAnalysisView();
       });
     });
   }
 
-  // Filter & sample controls
   appRoot.querySelectorAll('[data-filter]').forEach((pill) => {
     pill.addEventListener('click', () => {
       state.analysisFilterTest = pill.dataset.filter;
@@ -795,25 +648,24 @@ function renderAnalysisView() {
     renderAnalysisView();
   });
 
-  // Data portability
   appRoot.querySelector('#export-json-btn')?.addEventListener('click', () => {
     if (state.sessions.length === 0) {
-      showToast('No personal sessions to export yet');
+      showToast('Nothing to export');
       return;
     }
     const stamp = new Date().toISOString().slice(0, 10);
-    downloadFile(`cadence-sessions-${stamp}.json`, exportJSON(state.sessions), 'application/json');
-    showToast('Exported JSON backup');
+    downloadFile(`cadence-${stamp}.json`, exportJSON(state.sessions), 'application/json');
+    showToast('Exported JSON');
   });
 
   appRoot.querySelector('#export-csv-btn')?.addEventListener('click', () => {
     if (state.sessions.length === 0) {
-      showToast('No personal sessions to export yet');
+      showToast('Nothing to export');
       return;
     }
     const stamp = new Date().toISOString().slice(0, 10);
-    downloadFile(`cadence-sessions-${stamp}.csv`, exportCSV(state.sessions), 'text/csv');
-    showToast('Exported CSV spreadsheet');
+    downloadFile(`cadence-${stamp}.csv`, exportCSV(state.sessions), 'text/csv');
+    showToast('Exported CSV');
   });
 
   const fileInput = appRoot.querySelector('#import-file-input');
@@ -822,26 +674,25 @@ function renderAnalysisView() {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const text = await file.text();
-      const res = importJSON(text);
+      const res = importJSON(await file.text());
       state.sessions = res.sessions;
       state.samplePreview = false;
-      showToast(`Imported ${res.added} new ${res.added === 1 ? 'session' : 'sessions'}`);
+      showToast(`Imported ${res.added}`);
       renderAnalysisView();
-    } catch (err) {
-      showToast(err?.message || 'Could not import file');
+    } catch {
+      showToast('Invalid file');
     }
   });
 
   appRoot.querySelector('#clear-data-btn')?.addEventListener('click', () => {
     if (state.sessions.length === 0) {
-      showToast('Storage is already empty');
+      showToast('Already empty');
       return;
     }
-    if (window.confirm(`Remove all ${state.sessions.length} saved sessions from this browser? Consider exporting JSON first.`)) {
+    if (window.confirm(`Clear ${state.sessions.length} saved runs?`)) {
       state.sessions = clearAllSessions();
       state.samplePreview = false;
-      showToast('All local sessions cleared');
+      showToast('Cleared');
       renderAnalysisView();
     }
   });
@@ -876,7 +727,7 @@ function initSoundToggle() {
     setSoundEnabled(state.prefs.soundEnabled);
     savePrefs(state.prefs);
     soundToggle.setAttribute('aria-pressed', String(state.prefs.soundEnabled));
-    showToast(state.prefs.soundEnabled ? 'Sound on' : 'Sound muted');
+    showToast(state.prefs.soundEnabled ? 'Sound on' : 'Muted');
   });
 }
 
@@ -884,17 +735,14 @@ function init() {
   state.prefs = loadPrefs();
   state.sessions = loadSessions();
   initSoundToggle();
-  updateFooterCount();
 
   window.addEventListener('hashchange', route);
   route();
 
-  // Quiet background check for IndexedDB recovery if localStorage was wiped
   hydrateFromIndexedDB().then(({ updated, sessions }) => {
     if (updated) {
       state.sessions = sessions;
-      updateFooterCount();
-      showToast('Recovered sessions from browser backup');
+      showToast('Backup restored');
       route();
     }
   });

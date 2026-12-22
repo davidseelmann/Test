@@ -64,7 +64,7 @@ export function runNBackTest(container, { onProgress, onComplete }) {
       <div class="stage-progress-fill" id="nback-progress"></div>
     </div>
     <div class="nback-stage">
-      <p class="nback-prompt">Press <strong>Match</strong> if the letter matches the one shown <strong>2 steps ago</strong></p>
+      <p class="nback-prompt">Match 2 back</p>
       <div class="nback-ring-wrap" id="nback-ring-wrap">
         <svg class="nback-ring-svg" viewBox="0 0 196 196" aria-hidden="true">
           <circle class="nback-ring-bg" cx="98" cy="98" r="${RING_RADIUS}" />
@@ -73,9 +73,9 @@ export function runNBackTest(container, { onProgress, onComplete }) {
         </svg>
         <div class="nback-letter" id="nback-letter" aria-live="polite"></div>
       </div>
-      <div class="nback-feedback" id="nback-feedback">First two letters are warm-up</div>
+      <div class="nback-feedback" id="nback-feedback">Warm-up 1/2</div>
       <button type="button" class="nback-match-btn" id="nback-match-btn" disabled>
-        <span>Match (2-Back)</span>
+        <span>Match</span>
         <span class="kbd" style="background:rgba(255,255,255,0.18);border-color:rgba(255,255,255,0.3);color:#fff;">Space</span>
       </button>
     </div>
@@ -154,11 +154,11 @@ export function runNBackTest(container, { onProgress, onComplete }) {
         medianRT: medRT,
       },
       summaryItems: [
-        { label: 'Balanced Acc', value: `${balancedAcc}%` },
+        { label: 'Acc', value: `${balancedAcc}%` },
         { label: 'Hits', value: `${hits}/${totalTargets}` },
         { label: 'Misses', value: String(misses) },
-        { label: 'False Alarms', value: String(falseAlarms) },
-        { label: 'Hit RT', value: medRT ? `${medRT} ms` : '—' },
+        { label: 'False', value: String(falseAlarms) },
+        { label: 'RT', value: medRT ? `${medRT} ms` : '—' },
       ],
     });
   }
@@ -177,7 +177,7 @@ export function runNBackTest(container, { onProgress, onComplete }) {
     respondedThisItem = false;
     accepting = index >= 2;
     ringWrap.className = 'nback-ring-wrap';
-    onProgress?.(`Letter ${index + 1} of ${TOTAL_ITEMS}`);
+    onProgress?.(`${index + 1}/${TOTAL_ITEMS}`);
     progressEl.style.width = `${(index / TOTAL_ITEMS) * 100}%`;
 
     // Brief blank inter-stimulus gap
@@ -191,7 +191,7 @@ export function runNBackTest(container, { onProgress, onComplete }) {
       playSoftTick();
 
       if (index < 2) {
-        feedbackEl.textContent = `Memorize (${index + 1}/2)`;
+        feedbackEl.textContent = `Warm-up ${index + 1}/2`;
         feedbackEl.className = 'nback-feedback';
         matchBtn.disabled = true;
       } else {
@@ -225,13 +225,13 @@ export function runNBackTest(container, { onProgress, onComplete }) {
       hits += 1;
       hitRTs.push(rt);
       ringWrap.classList.add('is-hit');
-      feedbackEl.textContent = `Match · ${Math.round(rt)} ms`;
+      feedbackEl.textContent = `${Math.round(rt)} ms`;
       feedbackEl.className = 'nback-feedback is-hit';
       playCorrect();
     } else {
       falseAlarms += 1;
       ringWrap.classList.add('is-fa');
-      feedbackEl.textContent = 'Not a 2-back match';
+      feedbackEl.textContent = 'No match';
       feedbackEl.className = 'nback-feedback is-fa';
       playError();
     }

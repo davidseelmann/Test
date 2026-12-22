@@ -211,76 +211,58 @@ export function analyzeSessions(allSessions, { testFilter = 'all', rangeDays = 0
   // Chronotype label based on peak block
   let chronotype = null;
   if (peakBlock && overall.n >= 6) {
-    if (peakBlock.id === 'early' || peakBlock.id === 'morning') chronotype = 'Morning-leaning rhythm';
-    else if (peakBlock.id === 'midday') chronotype = 'Midday-peak rhythm';
-    else if (peakBlock.id === 'afternoon') chronotype = 'Afternoon-peak rhythm';
-    else chronotype = 'Evening-leaning rhythm';
+    if (peakBlock.id === 'early' || peakBlock.id === 'morning') chronotype = 'Morning peak';
+    else if (peakBlock.id === 'midday') chronotype = 'Midday peak';
+    else if (peakBlock.id === 'afternoon') chronotype = 'Afternoon peak';
+    else chronotype = 'Evening peak';
   }
 
-  // Plain-English scheduling & cognitive guidance
+  // Concise single-line scheduling takeaways
   const guidance = [];
   if (peakBlock) {
-    const gapText = troughBlock
-      ? ` — averaging ${Math.round(peakBlock.mean - troughBlock.mean)} points ahead of ${troughBlock.label} (${troughBlock.rangeLabel}).`
-      : ` with a mean index of ${Math.round(peakBlock.mean)}.`;
     guidance.push({
-      title: 'High-stakes meetings & presentations',
-      text: `Aim for ${peakBlock.label} (${peakBlock.rangeLabel})${gapText}`,
+      title: 'Peak',
+      text: `${peakBlock.label} (${peakBlock.rangeLabel}) · avg ${Math.round(peakBlock.mean)}`,
     });
   }
   if (troughBlock && peakBlock && peakBlock.id !== troughBlock.id) {
     guidance.push({
-      title: 'Protect your low-energy window',
-      text: `Scores dip during ${troughBlock.label} (${troughBlock.rangeLabel}, avg ${Math.round(troughBlock.mean)}). Good window for routine admin, light reading, or a short reset.`,
+      title: 'Dip',
+      text: `${troughBlock.label} (${troughBlock.rangeLabel}) · avg ${Math.round(troughBlock.mean)}`,
     });
   }
   if (weekdayVsWeekend.weekday.n >= 2 && weekdayVsWeekend.weekend.n >= 2) {
-    const diff = Math.round(weekdayVsWeekend.weekday.mean - weekdayVsWeekend.weekend.mean);
-    if (Math.abs(diff) >= 2) {
-      const winner = diff > 0 ? 'Weekdays' : 'Weekends';
-      guidance.push({
-        title: 'Weekday vs. weekend balance',
-        text: `${winner} currently score ${Math.abs(diff)} points higher on average (${Math.round(weekdayVsWeekend.weekday.mean)} vs. ${Math.round(weekdayVsWeekend.weekend.mean)}).`,
-      });
-    } else {
-      guidance.push({
-        title: 'Weekday vs. weekend balance',
-        text: `Your focus holds steady across the week — weekdays (${Math.round(weekdayVsWeekend.weekday.mean)}) and weekends (${Math.round(weekdayVsWeekend.weekend.mean)}) are nearly matched.`,
-      });
-    }
+    guidance.push({
+      title: 'Week',
+      text: `Wkday ${Math.round(weekdayVsWeekend.weekday.mean)} vs Wkend ${Math.round(weekdayVsWeekend.weekend.mean)}`,
+    });
   }
   if (tagImpacts.length > 0) {
-    const topPos = tagImpacts.find((t) => t.delta >= 2 && t.n >= 2);
-    const topNeg = tagImpacts.find((t) => t.delta <= -2 && t.n >= 2);
-    if (topPos) {
+    const topTag = tagImpacts.find((t) => Math.abs(t.delta) >= 2 && t.n >= 2);
+    if (topTag) {
+      const sign = topTag.delta >= 0 ? '+' : '';
       guidance.push({
-        title: `Positive signal: ${topPos.label}`,
-        text: `Sessions tagged "${topPos.label}" average +${Math.round(topPos.delta)} points higher (n=${topPos.n}).`,
-      });
-    } else if (topNeg) {
-      guidance.push({
-        title: `Drag signal: ${topNeg.label}`,
-        text: `Sessions tagged "${topNeg.label}" average ${Math.round(topNeg.delta)} points lower (n=${topNeg.n}).`,
+        title: 'Tag',
+        text: `${topTag.label} (${sign}${Math.round(topTag.delta)} pts)`,
       });
     }
   }
   if (guidance.length < 4 && bestDay && softestDay && bestDay.dow !== softestDay.dow) {
     guidance.push({
-      title: 'Best days for deep work',
-      text: `${bestDay.full} leads your weekly rhythm (${Math.round(bestDay.mean)}), while ${softestDay.full} tends to be softer (${Math.round(softestDay.mean)}).`,
+      title: 'Best day',
+      text: `${bestDay.short} ${Math.round(bestDay.mean)} · Low ${softestDay.short} ${Math.round(softestDay.mean)}`,
     });
   }
 
   // Domain-specific peak split note if two domains peak at different times
   const domainsWithPeak = domainStats.filter((d) => d.bestBlock);
-  if (domainsWithPeak.length >= 2) {
-    const distinct = [...new Set(domainsWithPeak.map((d) => d.bestBlock.label))];
-    if (distinct.length >= 2 && guidance.length < 4) {
-      const a = domainsWithPeak[0];
-      const b = domainsWithPeak.find((d) => d.bestBlock.label !== a.bestBlock.label);
+  if (domainsWithPeak.length >= 2 && guidance.length < 4) {
+    const a = domainsWithPeak[0];
+    const b = domainsWithPeak.find((d) => d.bestBlock.label !== a.bestBlock.label);
+    if (b) {
       guidance.push({
-        title: 'Task-specific windows',
-        text: `${a.test.shortName} peaks in the ${a.bestBlock.label} (${a.bestBlock.rangeLabel}), whereas ${b.test.shortName} peaks in the ${b.bestBlock.label} (${b.bestBlock.rangeLabel}).`,
+        title: 'Split',
+        text: `${a.test.shortName}: ${a.bestBlock.label} · ${b.test.shortName}: ${b.bestBlock.label}`,
       });
     }
   }

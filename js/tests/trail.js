@@ -59,11 +59,11 @@ export function runTrailTest(container, { onProgress, onComplete }) {
     </div>
     <div class="trail-stage">
       <div class="trail-hud">
-        <span id="trail-instruction">Tap <strong>1</strong> to begin, then alternate 1 → A → 2 → B…</span>
+        <span id="trail-instruction">1 → A → 2 → B … 8 → H</span>
         <span class="trail-timer" id="trail-timer">0.0s</span>
       </div>
       <div class="trail-canvas-wrap">
-        <svg class="trail-svg" id="trail-svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}" role="group" aria-label="Trail Making B board">
+        <svg class="trail-svg" id="trail-svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}" role="group" aria-label="Trail board">
           <g id="trail-lines"></g>
           <g id="trail-nodes">
             ${nodes.map((n) => `
@@ -76,8 +76,8 @@ export function runTrailTest(container, { onProgress, onComplete }) {
         </svg>
       </div>
       <div class="trail-hud" style="font-size:0.8rem;color:var(--ink-muted);">
-        <span>Sequence: <span class="mono" id="trail-next-label">Start at 1</span></span>
-        <span>Errors: <span class="mono" id="trail-errors">0</span></span>
+        <span class="mono" id="trail-next-label">0/16</span>
+        <span>Err <span class="mono" id="trail-errors">0</span></span>
       </div>
     </div>
   `;
@@ -136,10 +136,10 @@ export function runTrailTest(container, { onProgress, onComplete }) {
         nodesCount: SEQUENCE.length,
       },
       summaryItems: [
-        { label: 'Completion', value: `${elapsedSec.toFixed(1)}s` },
-        { label: 'Avg Step', value: `${avgTransMs} ms` },
+        { label: 'Time', value: `${elapsedSec.toFixed(1)}s` },
+        { label: 'Step', value: `${avgTransMs} ms` },
         { label: 'Errors', value: String(errors) },
-        { label: 'Nodes Linked', value: `${SEQUENCE.length}/${SEQUENCE.length}` },
+        { label: 'Linked', value: `${SEQUENCE.length}/${SEQUENCE.length}` },
       ],
     });
   }
@@ -153,7 +153,6 @@ export function runTrailTest(container, { onProgress, onComplete }) {
       if (!timerStarted) {
         timerStarted = true;
         runStart = performance.now();
-        instrEl.textContent = 'Keep alternating numbers and letters: 1 → A → 2 → B…';
         timerRaf = requestAnimationFrame(updateClock);
       }
 
@@ -167,18 +166,18 @@ export function runTrailTest(container, { onProgress, onComplete }) {
       playSoftTick();
       nextIndex += 1;
       progressEl.style.width = `${(nextIndex / SEQUENCE.length) * 100}%`;
-      onProgress?.(`${nextIndex} of ${SEQUENCE.length}`);
+      onProgress?.(`${nextIndex}/${SEQUENCE.length}`);
 
       if (nextIndex >= SEQUENCE.length) {
-        nextLabelEl.textContent = 'Complete';
-        setTimeout(finishTest, 260);
+        nextLabelEl.textContent = '16/16';
+        setTimeout(finishTest, 220);
       } else {
-        nextLabelEl.textContent = `${nextIndex} / ${SEQUENCE.length} linked`;
+        nextLabelEl.textContent = `${nextIndex}/${SEQUENCE.length}`;
       }
     } else if (idx > nextIndex) {
       // Ignore taps on already completed nodes
       if (!timerStarted) {
-        instrEl.textContent = 'Begin by tapping node 1';
+        instrEl.textContent = 'Tap 1 first';
       }
       errors += 1;
       errorsEl.textContent = String(errors);
