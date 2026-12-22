@@ -1,35 +1,39 @@
 // Trail Switch (Trail Making Test Part B) — Processing Speed & Mental Flexibility
-import { playSoftTick, playError, playComplete } from '../audio.js';
+import { playSoftTick, playError, playComplete } from '../audio.js?v=4';
+import { hapticTap, hapticError, hapticComplete } from '../haptics.js?v=4';
 
 const SEQUENCE = ['1', 'A', '2', 'B', '3', 'C', '4', 'D', '5', 'E', '6', 'F', '7', 'G', '8', 'H'];
-const VIEW_W = 600;
-const VIEW_H = 420;
-const NODE_R = 24;
-const PADDING = 46;
-const MIN_DIST = 78;
 
-function generateLayout() {
+function getBoardSpec() {
+  const isPortrait = typeof window !== 'undefined' && window.innerWidth < 600;
+  if (isPortrait) {
+    return { W: 360, H: 470, R: 26, PAD: 38, MIN_DIST: 68 };
+  }
+  return { W: 560, H: 400, R: 25, PAD: 42, MIN_DIST: 76 };
+}
+
+function generateLayout(spec) {
+  const { W, H, PAD, MIN_DIST } = spec;
   const positions = [];
   for (let i = 0; i < SEQUENCE.length; i += 1) {
     let placed = false;
-    let x = VIEW_W / 2;
-    let y = VIEW_H / 2;
+    let x = W / 2;
+    let y = H / 2;
     let attempts = 0;
-    const minDist = i > 12 ? MIN_DIST - 8 : MIN_DIST;
+    const minDist = i > 12 ? MIN_DIST - 4 : MIN_DIST;
 
-    while (!placed && attempts < 400) {
-      x = PADDING + Math.random() * (VIEW_W - PADDING * 2);
-      y = PADDING + Math.random() * (VIEW_H - PADDING * 2);
+    while (!placed && attempts < 600) {
+      x = PAD + Math.random() * (W - PAD * 2);
+      y = PAD + Math.random() * (H - PAD * 2);
       placed = positions.every((p) => Math.hypot(p.x - x, p.y - y) >= minDist);
       attempts += 1;
     }
 
-    // Fallback: relax distance slightly if tight
     if (!placed) {
-      for (let k = 0; k < 200; k += 1) {
-        const cx = PADDING + Math.random() * (VIEW_W - PADDING * 2);
-        const cy = PADDING + Math.random() * (VIEW_H - PADDING * 2);
-        if (positions.every((p) => Math.hypot(p.x - cx, p.y - cy) >= 56)) {
+      for (let k = 0; k < 400; k += 1) {
+        const cx = PAD + Math.random() * (W - PAD * 2);
+        const cy = PAD + Math.random() * (H - PAD * 2);
+        if (positions.every((p) => Math.hypot(p.x - cx, p.y - cy) >= spec.R * 2 + 10)) {
           x = cx;
           y = cy;
           break;
@@ -37,14 +41,17 @@ function generateLayout() {
       }
     }
 
-    positions.push({ label: SEQUENCE[i], x: Math.round(x), y: Math.round(y), index: i });
+    const label = SEQUENCE[i];
+    const isLetter = Number.isNaN(Number(label));
+    positions.push({ label, isLetter, x: Math.round(x), y: Math.round(y), index: i });
   }
   return positions;
 }
 
 export function runTrailTest(container, { onProgress, onComplete }) {
   const mountedAt = performance.now();
-  const nodes = generateLayout();
+  const spec = getBoardSpec();
+  const nodes = generateLayout(spec);
   let nextIndex = 0;
   let errors = 0;
   let timerStarted = false;
@@ -62,12 +69,13 @@ export function runTrailTest(container, { onProgress, onComplete }) {
         <span class="trail-timer" id="trail-timer">0.0s</span>
       </div>
       <div class="trail-canvas-wrap">
-        <svg class="trail-svg" id="trail-svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}" role="group" aria-label="Trail board">
+        <svg class="trail-svg" id="trail-svg" viewBox="0 0 ${spec.W} ${spec.H}" role="group" aria-label="Trail board">
           <g id="trail-lines"></g>
           <g id="trail-nodes">
             ${nodes.map((n) => `
-              <g class="trail-node" data-idx="${n.index}" transform="translate(${n.x}, ${n.y})" role="button" tabindex="0" aria-label="Node ${n.label}">
-                <circle class="trail-node-circle" r="${NODE_R}" />
+              <g class="trail-node ${n.isLetter ? 'is-letter' : 'is-number'}" data-idx="${n.index}" transform="translate(${n.x}, ${n.y})" role="button" tabindex="0" aria-label="Node ${n.label}">
+                ${n.index === 0 ? `<circle class="trail-start-pulse" id="trail-start-pulse" r="${spec.R}" />` : ''}
+                <circle class="trail-node-circle" r="${spec.R}" />
                 <text class="trail-node-label" dy="0.5">${n.label}</text>
               </g>
             `).join('')}
@@ -75,7 +83,7 @@ export function runTrailTest(container, { onProgress, onComplete }) {
         </svg>
       </div>
       <div class="trail-hud" style="font-size:0.8rem;color:var(--ink-muted);">
-        <span class="mono" id="trail-next-label">0/16</span>
+        <span class="mono" id="trail-next-label">0/${SEQUENCE.length}</span>
         <span>Err <span class="mono" id="trail-errors">0</span></span>
       </div>
     </div>
@@ -88,6 +96,7 @@ export function runTrailTest(container, { onProgress, onComplete }) {
   const errorsEl = container.querySelector('#trail-errors');
   const nextLabelEl = container.querySelector('#trail-next-label');
   const instrEl = container.querySelector('#trail-instruction');
+  const startPulse = container.querySelector('#trail-start-pulse');
   const nodeEls = [...container.querySelectorAll('.trail-node')];
 
   function updateClock() {
@@ -98,13 +107,19 @@ export function runTrailTest(container, { onProgress, onComplete }) {
   }
 
   function addLine(fromNode, toNode) {
+    const len = Math.hypot(toNode.x - fromNode.x, toNode.y - fromNode.y);
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     line.setAttribute('class', 'trail-line');
     line.setAttribute('x1', String(fromNode.x));
     line.setAttribute('y1', String(fromNode.y));
     line.setAttribute('x2', String(toNode.x));
     line.setAttribute('y2', String(toNode.y));
+    line.setAttribute('stroke-dasharray', String(len));
+    line.setAttribute('stroke-dashoffset', String(len));
     linesGroup.appendChild(line);
+    requestAnimationFrame(() => {
+      line.setAttribute('stroke-dashoffset', '0');
+    });
   }
 
   function finishTest() {
@@ -118,6 +133,7 @@ export function runTrailTest(container, { onProgress, onComplete }) {
     timerEl.textContent = `${elapsedSec.toFixed(1)}s`;
     progressEl.style.width = '100%';
     playComplete();
+    hapticComplete();
 
     onComplete({
       primaryMetric: elapsedSec,
@@ -147,6 +163,7 @@ export function runTrailTest(container, { onProgress, onComplete }) {
       if (!timerStarted) {
         timerStarted = true;
         runStart = performance.now();
+        startPulse?.remove();
         timerRaf = requestAnimationFrame(updateClock);
       }
 
@@ -158,30 +175,31 @@ export function runTrailTest(container, { onProgress, onComplete }) {
 
       el.classList.add('is-current');
       playSoftTick();
+      hapticTap();
       nextIndex += 1;
       progressEl.style.width = `${(nextIndex / SEQUENCE.length) * 100}%`;
       onProgress?.(`${nextIndex}/${SEQUENCE.length}`);
 
       if (nextIndex >= SEQUENCE.length) {
-        nextLabelEl.textContent = '16/16';
+        nextLabelEl.textContent = `${SEQUENCE.length}/${SEQUENCE.length}`;
         setTimeout(finishTest, 220);
       } else {
         nextLabelEl.textContent = `${nextIndex}/${SEQUENCE.length}`;
       }
     } else if (idx > nextIndex) {
-      // Ignore taps on already completed nodes
       if (!timerStarted) {
         instrEl.textContent = 'Tap 1 first';
       }
       errors += 1;
       errorsEl.textContent = String(errors);
       playError();
+      hapticError();
       el.classList.remove('is-error');
-      void el.getBBox(); // trigger reflow
+      void el.getBBox();
       el.classList.add('is-error');
       setTimeout(() => {
         if (!destroyed) el.classList.remove('is-error');
-      }, 360);
+      }, 340);
     }
   }
 
@@ -204,7 +222,7 @@ export function runTrailTest(container, { onProgress, onComplete }) {
 
   svg.addEventListener('pointerdown', onPointerDown);
   svg.addEventListener('keydown', onKeyDown);
-  onProgress?.(`0 of ${SEQUENCE.length}`);
+  onProgress?.(`0/${SEQUENCE.length}`);
 
   return {
     destroy() {

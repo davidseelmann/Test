@@ -6,7 +6,7 @@
 //   - spatial (t)  : Normal      (Y = tiles,      higher raw = better => z = (Y - μ) / σ)
 //   - nback (%)    : Logit-Normal(Y = logit(p),   higher raw = better => z = (Y - μ) / σ)
 
-import { TEST_CATALOG } from './tests/catalog.js';
+import { TEST_CATALOG } from './tests/catalog.js?v=4';
 
 const LOGIT_EPS = 0.01;
 const MIN_SIGMA = 1e-4;

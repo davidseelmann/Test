@@ -1,11 +1,12 @@
 // Working Memory Stream (2-Back Task) — Continuous Updating & Focus
-import { playCorrect, playError, playSoftTick, playComplete } from '../audio.js';
+import { playCorrect, playError, playSoftTick, playComplete } from '../audio.js?v=4';
+import { hapticTap, hapticError, hapticComplete } from '../haptics.js?v=4';
 
 const TOTAL_ITEMS = 20;
 const STIMULUS_MS = 2200;
-const ISI_MS = 300;
+const ISI_MS = 280;
 const LETTERS = ['C', 'H', 'K', 'L', 'Q', 'R', 'S', 'T'];
-const RING_RADIUS = 88;
+const RING_RADIUS = 92;
 const RING_CIRC = 2 * Math.PI * RING_RADIUS;
 
 function median(values) {
@@ -16,7 +17,7 @@ function median(values) {
 }
 
 function buildStream() {
-  const targetCount = 6 + (Math.random() < 0.5 ? 1 : 0); // 6 or 7 targets (~35%)
+  const targetCount = 6 + (Math.random() < 0.5 ? 1 : 0);
   const eligible = [];
   for (let i = 2; i < TOTAL_ITEMS; i += 1) eligible.push(i);
   for (let i = eligible.length - 1; i > 0; i -= 1) {
@@ -43,6 +44,7 @@ function buildStream() {
 
 export function runNBackTest(container, { onProgress, onComplete }) {
   const startedAt = performance.now();
+  const guardUntil = startedAt + 220;
   const stream = buildStream();
   let index = -1;
   let respondedThisItem = false;
@@ -64,19 +66,26 @@ export function runNBackTest(container, { onProgress, onComplete }) {
     </div>
     <div class="nback-stage">
       <p class="nback-prompt">Match 2 back</p>
-      <div class="nback-ring-wrap" id="nback-ring-wrap">
-        <svg class="nback-ring-svg" viewBox="0 0 196 196" aria-hidden="true">
-          <circle class="nback-ring-bg" cx="98" cy="98" r="${RING_RADIUS}" />
-          <circle class="nback-ring-progress" id="nback-ring" cx="98" cy="98" r="${RING_RADIUS}"
-            stroke-dasharray="${RING_CIRC.toFixed(2)}" stroke-dashoffset="0" />
-        </svg>
-        <div class="nback-letter" id="nback-letter" aria-live="polite"></div>
+      <div class="nback-center">
+        <div class="nback-ring-wrap" id="nback-ring-wrap" role="button" tabindex="0" aria-label="Tap when matching 2 steps ago">
+          <svg class="nback-ring-svg" viewBox="0 0 204 204" aria-hidden="true">
+            <circle class="nback-ring-bg" cx="102" cy="102" r="${RING_RADIUS}" />
+            <circle class="nback-ring-progress" id="nback-ring" cx="102" cy="102" r="${RING_RADIUS}"
+              stroke-dasharray="${RING_CIRC.toFixed(2)}" stroke-dashoffset="0" />
+          </svg>
+          <div class="nback-letter" id="nback-letter" aria-live="polite"></div>
+        </div>
+        <div class="nback-feedback" id="nback-feedback">Warm-up 1/2</div>
       </div>
-      <div class="nback-feedback" id="nback-feedback">Warm-up 1/2</div>
-      <button type="button" class="nback-match-btn" id="nback-match-btn" disabled>
-        <span>Match</span>
-        <span class="kbd" style="background:rgba(255,255,255,0.18);border-color:rgba(255,255,255,0.3);color:#fff;">Space</span>
-      </button>
+      <div class="nback-controls">
+        <button type="button" class="nback-match-btn" id="nback-match-btn" disabled>
+          <span>Match</span>
+          <span class="kbd" style="background:rgba(255,255,255,0.18);border-color:rgba(255,255,255,0.3);color:#fff;">Space</span>
+        </button>
+        <div class="nback-rail" id="nback-rail" aria-hidden="true">
+          ${Array.from({ length: TOTAL_ITEMS }, () => '<span class="nback-seg"></span>').join('')}
+        </div>
+      </div>
     </div>
   `;
 
@@ -86,6 +95,7 @@ export function runNBackTest(container, { onProgress, onComplete }) {
   const feedbackEl = container.querySelector('#nback-feedback');
   const matchBtn = container.querySelector('#nback-match-btn');
   const progressEl = container.querySelector('#nback-progress');
+  const segments = [...container.querySelectorAll('.nback-seg')];
 
   function clearTimers() {
     if (timerId !== null) {
@@ -109,11 +119,26 @@ export function runNBackTest(container, { onProgress, onComplete }) {
   }
 
   function finalizePreviousItem() {
-    if (index < 2) return;
+    if (index < 0) return;
+    const seg = segments[index];
+    if (index < 2) {
+      seg?.classList.remove('is-current');
+      seg?.classList.add('is-warmup');
+      return;
+    }
     const item = stream[index];
     if (!respondedThisItem) {
-      if (item.isTarget) misses += 1;
-      else correctRejections += 1;
+      seg?.classList.remove('is-current');
+      if (item.isTarget) {
+        misses += 1;
+        seg?.classList.add('is-miss');
+        feedbackEl.textContent = 'Missed';
+        feedbackEl.className = 'nback-feedback is-fa';
+        ringWrap.classList.add('is-miss');
+      } else {
+        correctRejections += 1;
+        seg?.classList.add('is-cr');
+      }
     }
   }
 
@@ -124,6 +149,7 @@ export function runNBackTest(container, { onProgress, onComplete }) {
     clearTimers();
     progressEl.style.width = '100%';
     playComplete();
+    hapticComplete();
 
     const totalTargets = hits + misses;
     const totalNonTargets = falseAlarms + correctRejections;
@@ -169,16 +195,16 @@ export function runNBackTest(container, { onProgress, onComplete }) {
     const item = stream[index];
     respondedThisItem = false;
     accepting = index >= 2;
-    ringWrap.className = 'nback-ring-wrap';
+    segments[index]?.classList.add('is-current');
     onProgress?.(`${index + 1}/${TOTAL_ITEMS}`);
     progressEl.style.width = `${(index / TOTAL_ITEMS) * 100}%`;
 
-    // Brief blank inter-stimulus gap
     letterEl.classList.add('is-blank');
     ringEl.setAttribute('stroke-dashoffset', '0');
 
     timerId = setTimeout(() => {
       if (destroyed) return;
+      ringWrap.className = 'nback-ring-wrap';
       letterEl.textContent = item.letter;
       letterEl.classList.remove('is-blank');
       playSoftTick();
@@ -208,26 +234,38 @@ export function runNBackTest(container, { onProgress, onComplete }) {
   }
 
   function handleMatch() {
-    if (destroyed || !accepting || respondedThisItem || index < 2) return;
+    if (destroyed || !accepting || respondedThisItem || index < 2 || performance.now() < guardUntil) return;
     respondedThisItem = true;
     matchBtn.disabled = true;
     const rt = performance.now() - stimulusStart;
     const item = stream[index];
+    const seg = segments[index];
+    seg?.classList.remove('is-current');
 
     if (item.isTarget) {
       hits += 1;
       hitRTs.push(rt);
+      seg?.classList.add('is-hit');
       ringWrap.classList.add('is-hit');
       feedbackEl.textContent = `${Math.round(rt)} ms`;
       feedbackEl.className = 'nback-feedback is-hit';
       playCorrect();
+      hapticTap();
     } else {
       falseAlarms += 1;
+      seg?.classList.add('is-fa');
       ringWrap.classList.add('is-fa');
       feedbackEl.textContent = 'No match';
       feedbackEl.className = 'nback-feedback is-fa';
       playError();
+      hapticError();
     }
+  }
+
+  function handlePointerDown(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    handleMatch();
   }
 
   function handleKeyDown(e) {
@@ -237,7 +275,8 @@ export function runNBackTest(container, { onProgress, onComplete }) {
     }
   }
 
-  matchBtn.addEventListener('click', handleMatch);
+  matchBtn.addEventListener('pointerdown', handlePointerDown);
+  ringWrap.addEventListener('pointerdown', handlePointerDown);
   window.addEventListener('keydown', handleKeyDown);
   nextItem();
 
@@ -245,7 +284,8 @@ export function runNBackTest(container, { onProgress, onComplete }) {
     destroy() {
       destroyed = true;
       clearTimers();
-      matchBtn.removeEventListener('click', handleMatch);
+      matchBtn.removeEventListener('pointerdown', handlePointerDown);
+      ringWrap.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
     },
   };

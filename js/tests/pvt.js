@@ -1,5 +1,6 @@
 // Psychomotor Vigilance Task (PVT) — Alertness & Reaction Speed
-import { playGo, playError, playSoftTick, playComplete } from '../audio.js';
+import { playGo, playError, playSoftTick, playComplete } from '../audio.js?v=4';
+import { hapticGo, hapticTap, hapticError, hapticComplete } from '../haptics.js?v=4';
 
 const TOTAL_TRIALS = 7;
 const MIN_DELAY_MS = 1500;
@@ -36,6 +37,10 @@ export function runPVTTest(container, { onProgress, onComplete }) {
       <div class="stage-progress-fill" id="pvt-progress-fill"></div>
     </div>
     <div class="pvt-stage state-waiting" id="pvt-pad" role="button" tabindex="0" aria-label="Tap when green">
+      <div class="pvt-focal-ring" aria-hidden="true">
+        <span class="pvt-ring-outer"></span>
+        <span class="pvt-ring-core"></span>
+      </div>
       <div class="pvt-headline" id="pvt-headline">Wait for green</div>
       <div class="pvt-rt" id="pvt-rt" hidden></div>
       <div class="pvt-sub" id="pvt-sub">Tap when green</div>
@@ -59,9 +64,34 @@ export function runPVTTest(container, { onProgress, onComplete }) {
     }
   }
 
+  function spawnRipple(clientX, clientY) {
+    const rect = pad.getBoundingClientRect();
+    const x = Number.isFinite(clientX) ? clientX - rect.left : rect.width / 2;
+    const y = Number.isFinite(clientY) ? clientY - rect.top : rect.height / 2;
+    const ripple = document.createElement('span');
+    ripple.className = 'pvt-ripple';
+    ripple.style.left = `${x}px`;
+    ripple.style.top = `${y}px`;
+    pad.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 460);
+  }
+
   function updateProgress() {
     onProgress?.(`${Math.min(rts.length + 1, TOTAL_TRIALS)}/${TOTAL_TRIALS}`);
     progressFill.style.width = `${(rts.length / TOTAL_TRIALS) * 100}%`;
+  }
+
+  function highlightChips() {
+    if (!rts.length) return;
+    const fastest = Math.min(...rts);
+    chips.forEach((chip, i) => {
+      if (i >= rts.length) return;
+      const val = rts[i];
+      chip.textContent = `${val}`;
+      chip.className = 'pvt-chip is-done';
+      if (val > LAPSE_THRESHOLD_MS) chip.classList.add('is-lapse');
+      else if (val === fastest) chip.classList.add('is-fastest');
+    });
   }
 
   function scheduleTrial() {
@@ -84,6 +114,7 @@ export function runPVTTest(container, { onProgress, onComplete }) {
       rtEl.hidden = true;
       sub.textContent = '';
       playGo();
+      hapticGo();
     }, delay);
   }
 
@@ -99,6 +130,7 @@ export function runPVTTest(container, { onProgress, onComplete }) {
 
     progressFill.style.width = '100%';
     playComplete();
+    hapticComplete();
 
     onComplete({
       primaryMetric: med,
@@ -124,8 +156,9 @@ export function runPVTTest(container, { onProgress, onComplete }) {
     });
   }
 
-  function triggerResponse() {
+  function triggerResponse(clientX, clientY) {
     if (destroyed || performance.now() < guardUntil || state === 'done' || state === 'feedback' || state === 'early') return;
+    spawnRipple(clientX, clientY);
 
     if (state === 'waiting') {
       clearTimer();
@@ -136,7 +169,8 @@ export function runPVTTest(container, { onProgress, onComplete }) {
       rtEl.hidden = true;
       sub.textContent = 'Wait for green';
       playError();
-      timerId = setTimeout(scheduleTrial, 1000);
+      hapticError();
+      timerId = setTimeout(scheduleTrial, 950);
       return;
     }
 
@@ -150,17 +184,14 @@ export function runPVTTest(container, { onProgress, onComplete }) {
         rtEl.hidden = true;
         sub.textContent = 'Wait for green';
         playError();
-        timerId = setTimeout(scheduleTrial, 1000);
+        hapticError();
+        timerId = setTimeout(scheduleTrial, 950);
         return;
       }
 
       const rt = Math.round(elapsed);
       rts.push(rt);
-      const chip = chips[rts.length - 1];
-      if (chip) {
-        chip.textContent = `${rt}`;
-        chip.classList.add('is-done');
-      }
+      highlightChips();
 
       state = 'feedback';
       pad.className = 'pvt-stage state-feedback';
@@ -169,12 +200,13 @@ export function runPVTTest(container, { onProgress, onComplete }) {
       rtEl.hidden = false;
       sub.textContent = `${rts.length}/${TOTAL_TRIALS}`;
       playSoftTick();
+      hapticTap();
       progressFill.style.width = `${(rts.length / TOTAL_TRIALS) * 100}%`;
 
       if (rts.length >= TOTAL_TRIALS) {
-        timerId = setTimeout(finishTest, 650);
+        timerId = setTimeout(finishTest, 620);
       } else {
-        timerId = setTimeout(scheduleTrial, 750);
+        timerId = setTimeout(scheduleTrial, 720);
       }
     }
   }
@@ -182,7 +214,7 @@ export function runPVTTest(container, { onProgress, onComplete }) {
   function handlePointerDown(e) {
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
-    triggerResponse();
+    triggerResponse(e.clientX, e.clientY);
   }
 
   function handleKeyDown(e) {

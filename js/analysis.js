@@ -3,8 +3,8 @@
 // fit independently from ALL attempts of that exercise, so every z-score updates
 // retroactively on every new attempt, deletion, or import.
 
-import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS } from './tests/catalog.js';
-import { fitExerciseDistributions, formatZ, formatZShort } from './stats.js';
+import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS } from './tests/catalog.js?v=4';
+import { fitExerciseDistributions, formatZ, formatZShort } from './stats.js?v=4';
 
 export const TIME_BLOCKS = [
   { id: 'early', label: 'Early', rangeLabel: '05:00–08:00', shortRange: '5–8h', match: (h) => h >= 5 && h < 8 },

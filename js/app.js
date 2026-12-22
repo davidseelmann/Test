@@ -1,10 +1,10 @@
-// Cadence — minimal mobile-first one-tap controller with native metrics & retroactive z-scores.
-import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS, formatPrimaryValue } from './tests/catalog.js?v=3';
-import { runPVTTest } from './tests/pvt.js?v=3';
-import { runStroopTest } from './tests/stroop.js?v=3';
-import { runSpatialTest } from './tests/spatial.js?v=3';
-import { runNBackTest } from './tests/nback.js?v=3';
-import { runTrailTest } from './tests/trail.js?v=3';
+// Cadence — elevated mobile-first one-tap controller with native metrics & retroactive z-scores.
+import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS, formatPrimaryValue } from './tests/catalog.js?v=4';
+import { runPVTTest } from './tests/pvt.js?v=4';
+import { runStroopTest } from './tests/stroop.js?v=4';
+import { runSpatialTest } from './tests/spatial.js?v=4';
+import { runNBackTest } from './tests/nback.js?v=4';
+import { runTrailTest } from './tests/trail.js?v=4';
 import {
   loadSessions,
   hydrateFromIndexedDB,
@@ -20,17 +20,18 @@ import {
   importJSON,
   getStorageStatus,
   generateSampleSessions,
-} from './storage.js?v=3';
-import { fitExerciseDistributions, formatZ, formatZShort, zClass } from './stats.js?v=3';
-import { analyzeSessions, timeBlockForHour } from './analysis.js?v=3';
+} from './storage.js?v=4';
+import { fitExerciseDistributions, formatZ, formatZShort, zClass } from './stats.js?v=4';
+import { analyzeSessions, timeBlockForHour } from './analysis.js?v=4';
 import {
   renderCircadianChart,
   renderWeekdayChart,
   renderScheduleHeatmap,
   renderTrendChart,
   renderDistributionChart,
-} from './charts.js?v=3';
-import { setSoundEnabled } from './audio.js?v=3';
+} from './charts.js?v=4';
+import { setSoundEnabled } from './audio.js?v=4';
+import { setHapticsEnabled } from './haptics.js?v=4';
 
 const TEST_RUNNERS = {
   pvt: runPVTTest,
@@ -72,7 +73,7 @@ function showToast(message) {
     el.style.opacity = '0';
     el.style.transition = 'opacity 200ms ease';
     setTimeout(() => el.remove(), 220);
-  }, 2000);
+  }, 1900);
 }
 
 function updateNav(active) {
@@ -115,6 +116,27 @@ function downloadFile(filename, content, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function buildSparklineSvg(runs, accent) {
+  const zs = runs.map((r) => r.z).filter((v) => Number.isFinite(v)).slice(-8);
+  if (zs.length < 2) return '';
+  const w = 50;
+  const h = 16;
+  const maxAbs = Math.max(1.2, ...zs.map((v) => Math.abs(v)));
+  const xAt = (i) => 2 + (i / (zs.length - 1)) * (w - 4);
+  const yAt = (z) => h / 2 - (z / maxAbs) * (h / 2 - 2.5);
+  const d = zs.map((z, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(z).toFixed(1)}`).join(' ');
+  const last = zs[zs.length - 1];
+  const lx = xAt(zs.length - 1).toFixed(1);
+  const ly = yAt(last).toFixed(1);
+  return `
+    <svg class="tile-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+      <line x1="1" y1="${h / 2}" x2="${w - 1}" y2="${h / 2}" stroke="#E4DFD5" stroke-width="1" stroke-dasharray="2 2"/>
+      <path d="${d}" fill="none" stroke="${accent}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+      <circle cx="${lx}" cy="${ly}" r="2.2" fill="${last >= 0 ? '#177252' : '#B64B35'}"/>
+    </svg>
+  `;
+}
+
 // ==========================================================================
 // 1. One-Tap Launcher View (#tests)
 // ==========================================================================
@@ -142,6 +164,7 @@ function renderCatalogView() {
       const metricStr = formatPrimaryValue(test.id, latest.primaryMetric);
       sub = Number.isFinite(latest.z) ? `${metricStr} · ${formatZShort(latest.z)}` : metricStr;
     }
+    const spark = buildSparklineSvg(runs, test.accent);
 
     return `
       <button type="button" class="launcher-tile" id="card-${test.id}" data-launch="${test.id}">
@@ -149,7 +172,10 @@ function renderCatalogView() {
           <span class="tile-icon" style="background:${test.accentSoft};color:${test.accent}">
             ${TEST_ICONS[test.id]}
           </span>
-          <span class="tile-badge">${test.durationLabel}</span>
+          <div class="tile-top-right">
+            <span class="tile-badge">${test.durationLabel}</span>
+            ${spark}
+          </div>
         </div>
         <div class="tile-body">
           <span class="tile-title">${test.name}</span>
@@ -214,7 +240,15 @@ function renderTestView(testId) {
           </svg>
           <span>${test.name}</span>
         </a>
-        <span class="stage-progress-text" id="stage-progress-text">${test.durationLabel}</span>
+        <div class="stage-topbar-right">
+          <span class="stage-progress-text" id="stage-progress-text">${test.durationLabel}</span>
+          <button type="button" class="restart-btn" id="stage-restart-btn" aria-label="Restart" title="Restart">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <polyline points="3 3 3 8 8 8" />
+            </svg>
+          </button>
+        </div>
       </div>
       <div class="stage-card" id="stage-card"></div>
     </section>
@@ -222,10 +256,12 @@ function renderTestView(testId) {
 
   const stageCard = appRoot.querySelector('#stage-card');
   const progressText = appRoot.querySelector('#stage-progress-text');
+  const restartBtn = appRoot.querySelector('#stage-restart-btn');
 
   function startRun() {
     cleanupActiveTest();
     document.body.classList.add('is-playing');
+    restartBtn.hidden = false;
     progressText.textContent = '';
     const runner = TEST_RUNNERS[testId];
     state.activeTestHandle = runner(stageCard, {
@@ -234,6 +270,7 @@ function renderTestView(testId) {
       },
       onComplete: (result) => {
         cleanupActiveTest();
+        restartBtn.hidden = true;
         const record = createSessionRecord({
           testId,
           primaryMetric: result.primaryMetric,
@@ -243,7 +280,6 @@ function renderTestView(testId) {
         });
         state.sessions = saveSession(record);
 
-        // Retroactively refit this exercise's distribution including the new attempt
         const { distributions, enriched } = fitExerciseDistributions(state.sessions);
         const savedEnriched = enriched.find((s) => s.id === record.id) || record;
         const dist = distributions[testId];
@@ -258,6 +294,24 @@ function renderTestView(testId) {
     const deltaHtml = hasZ
       ? `<span class="result-delta ${zClass(record.z)}">${formatZ(record.z)}</span>`
       : `<span class="result-delta is-flat">1st run</span>`;
+
+    const gaugeHtml = hasZ ? (() => {
+      const clamped = Math.max(-2, Math.min(2, record.z));
+      const pct = ((clamped + 2) / 4) * 100;
+      return `
+        <div class="z-gauge" aria-label="Position relative to baseline">
+          <div class="z-gauge-track">
+            <span class="z-gauge-mid"></span>
+            <span class="z-gauge-marker ${zClass(record.z)}" style="left:${pct.toFixed(1)}%"></span>
+          </div>
+          <div class="z-gauge-labels">
+            <span>−2σ</span>
+            <span>μ</span>
+            <span>+2σ</span>
+          </div>
+        </div>
+      `;
+    })() : '';
 
     const distLine = dist.n >= 2
       ? `${dist.modelLabel} · μ ${dist.centerFormatted} · n=${dist.n}`
@@ -282,6 +336,7 @@ function renderTestView(testId) {
             ${deltaHtml}
             <span class="result-timestamp">${timeBlockForHour(record.localHour).label}</span>
           </div>
+          ${gaugeHtml}
           <div class="result-dist-line mono">${distLine}</div>
         </div>
 
@@ -323,6 +378,7 @@ function renderTestView(testId) {
     stageCard.querySelector('#result-again-btn').addEventListener('click', startRun);
   }
 
+  restartBtn.addEventListener('click', startRun);
   startRun();
 }
 
@@ -359,7 +415,6 @@ function renderAnalysisView() {
   ` : '';
 
   const hasAnyRuns = analysis.filtered.length > 0;
-  const hasZ = analysis.overall.n > 0;
 
   let bodyHtml = '';
   if (!hasAnyRuns) {
@@ -397,9 +452,8 @@ function renderAnalysisView() {
       </section>
     ` : '';
 
-    // Single-exercise fitted distribution card when filtered
     const distCardHtml = activeDist ? `
-      <article class="chart-card">
+      <article class="chart-card" id="dist-card">
         <div class="chart-card-head">
           <h2>${TEST_MAP[activeDist.testId].name} · ${activeDist.modelLabel}</h2>
           <span class="duration-label">μ ${activeDist.centerFormatted} · n=${activeDist.n}</span>
@@ -408,7 +462,6 @@ function renderAnalysisView() {
       </article>
     ` : '';
 
-    // Per-exercise independent distribution summary rows
     const domainRowsHtml = analysis.domainStats.map((d) => {
       const dist = d.dist;
       const centerText = dist.n > 0 ? dist.centerFormatted : '—';
@@ -416,14 +469,14 @@ function renderAnalysisView() {
         ? `μ ${centerText} · n=${dist.n}${d.bestBlock ? ` · ${d.bestBlock.label}` : ''}`
         : (dist.n === 1 ? `${centerText} · n=1` : '—');
       return `
-        <div class="dist-summary-row">
+        <button type="button" class="dist-summary-row" data-select-dist="${d.test.id}">
           <div class="dist-summary-left">
             <span class="domain-dot" style="background:${d.test.accent}"></span>
             <span class="domain-row-name">${d.test.shortName}</span>
             <span class="dist-model-tag">${dist.modelLabel}</span>
           </div>
           <span class="domain-row-meta">${metaRight}</span>
-        </div>
+        </button>
       `;
     }).join('');
 
@@ -456,7 +509,7 @@ function renderAnalysisView() {
           <td class="mono" style="white-space:nowrap;font-size:0.78rem;">${formatDateTime(s.timestamp)}</td>
           <td>
             <span style="display:inline-flex;align-items:center;gap:6px;">
-              <span class="domain-dot" style="background:${test?.accent || '#2D5A4C'}"></span>
+              <span class="domain-dot" style="background:${test?.accent || '#255345'}"></span>
               ${test?.shortName || s.testId}
             </span>
           </td>
@@ -537,7 +590,7 @@ function renderAnalysisView() {
                 <span style="background:rgb(214,152,134)"></span>
                 <span style="background:rgb(235,233,226)"></span>
                 <span style="background:rgb(140,162,151)"></span>
-                <span style="background:rgb(45,90,76)"></span>
+                <span style="background:rgb(37,83,69)"></span>
               </span>
               <span>+σ</span>
             </div>
@@ -646,6 +699,14 @@ function renderAnalysisView() {
       renderAnalysisView();
     });
 
+    appRoot.querySelectorAll('[data-select-dist]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.analysisFilterTest = btn.dataset.selectDist;
+        renderAnalysisView();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
     appRoot.querySelectorAll('[data-delete-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.sessions = deleteSession(btn.dataset.deleteId);
@@ -752,13 +813,16 @@ function route() {
 }
 
 function initSoundToggle() {
-  soundToggle.setAttribute('aria-pressed', String(state.prefs.soundEnabled));
-  setSoundEnabled(state.prefs.soundEnabled);
+  const apply = (on) => {
+    setSoundEnabled(on);
+    setHapticsEnabled(on);
+    soundToggle.setAttribute('aria-pressed', String(on));
+  };
+  apply(state.prefs.soundEnabled);
   soundToggle.addEventListener('click', () => {
     state.prefs.soundEnabled = !state.prefs.soundEnabled;
-    setSoundEnabled(state.prefs.soundEnabled);
+    apply(state.prefs.soundEnabled);
     savePrefs(state.prefs);
-    soundToggle.setAttribute('aria-pressed', String(state.prefs.soundEnabled));
     showToast(state.prefs.soundEnabled ? 'Sound on' : 'Muted');
   });
 }
