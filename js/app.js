@@ -1,10 +1,10 @@
 // Cadence — minimal mobile-first one-tap controller.
-import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS, formatPrimaryValue } from './tests/catalog.js';
-import { runPVTTest } from './tests/pvt.js';
-import { runStroopTest } from './tests/stroop.js';
-import { runSpatialTest } from './tests/spatial.js';
-import { runNBackTest } from './tests/nback.js';
-import { runTrailTest } from './tests/trail.js';
+import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS, formatPrimaryValue } from './tests/catalog.js?v=2';
+import { runPVTTest } from './tests/pvt.js?v=2';
+import { runStroopTest } from './tests/stroop.js?v=2';
+import { runSpatialTest } from './tests/spatial.js?v=2';
+import { runNBackTest } from './tests/nback.js?v=2';
+import { runTrailTest } from './tests/trail.js?v=2';
 import {
   loadSessions,
   hydrateFromIndexedDB,
@@ -20,15 +20,15 @@ import {
   importJSON,
   getStorageStatus,
   generateSampleSessions,
-} from './storage.js';
-import { analyzeSessions, timeBlockForHour } from './analysis.js';
+} from './storage.js?v=2';
+import { analyzeSessions, timeBlockForHour } from './analysis.js?v=2';
 import {
   renderCircadianChart,
   renderWeekdayChart,
   renderScheduleHeatmap,
   renderTrendChart,
-} from './charts.js';
-import { setSoundEnabled } from './audio.js';
+} from './charts.js?v=2';
+import { setSoundEnabled } from './audio.js?v=2';
 
 const TEST_RUNNERS = {
   pvt: runPVTTest,
