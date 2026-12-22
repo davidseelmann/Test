@@ -1,5 +1,4 @@
 // Chromatic Interference (Stroop Task) — Executive Control & Inhibition
-import { clampScore } from './catalog.js';
 import { playCorrect, playError, playComplete } from '../audio.js';
 
 const TOTAL_TRIALS = 16;
@@ -134,13 +133,7 @@ export function runStroopTest(container, { onProgress, onComplete }) {
     const incongRT = Math.round(median(incongruentRTs.length ? incongruentRTs : congruentRTs));
     const interference = Math.max(0, incongRT - (congRT || incongRT));
 
-    // Accuracy worth up to 60 pts, incongruent speed up to 40 pts (anchored 550ms -> 40, 1400ms -> 0)
-    const accPts = (accuracy / 100) * 60;
-    const speedPts = Math.max(0, Math.min(40, ((1400 - incongRT) / 850) * 40));
-    const score = clampScore(accPts + speedPts, 10, 100);
-
     onComplete({
-      score,
       primaryMetric: incongRT,
       primaryUnit: 'ms',
       durationMs: performance.now() - startedAt,

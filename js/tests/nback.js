@@ -1,5 +1,4 @@
 // Working Memory Stream (2-Back Task) — Continuous Updating & Focus
-import { clampScore } from './catalog.js';
 import { playCorrect, playError, playSoftTick, playComplete } from '../audio.js';
 
 const TOTAL_ITEMS = 20;
@@ -133,13 +132,7 @@ export function runNBackTest(container, { onProgress, onComplete }) {
     const balancedAcc = Math.round(((hitRate + specificity) / 2) * 100);
     const medRT = hitRTs.length ? Math.round(median(hitRTs)) : 0;
 
-    // 80% balanced accuracy + 20% speed bonus
-    const accPart = (balancedAcc / 100) * 80;
-    const speedPart = medRT > 0 ? Math.max(0, Math.min(20, ((1600 - medRT) / 1000) * 20)) : 8;
-    const score = clampScore(accPart + speedPart, 10, 100);
-
     onComplete({
-      score,
       primaryMetric: balancedAcc,
       primaryUnit: '%',
       durationMs: performance.now() - startedAt,

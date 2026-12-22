@@ -1188,6 +1188,45 @@ body.is-playing .bottom-nav {
 .tag-impact-delta.is-pos { color: var(--color-emerald); }
 .tag-impact-delta.is-neg { color: var(--color-terracotta); }
 
+.result-dist-line {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+.dist-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--bg-subtle);
+  font-size: 0.84rem;
+}
+
+.dist-summary-row:last-child { border-bottom: none; }
+
+.dist-summary-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.dist-model-tag {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--ink-muted);
+  background: var(--bg-subtle);
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.z-cell { font-weight: 600; white-space: nowrap; }
+.z-cell.is-up { color: var(--color-emerald); }
+.z-cell.is-down { color: var(--color-terracotta); }
+.z-cell.is-flat { color: var(--ink-muted); }
+
 /* History */
 .history-card { margin-bottom: 14px; }
 .history-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }

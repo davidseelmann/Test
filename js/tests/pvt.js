@@ -1,5 +1,4 @@
 // Psychomotor Vigilance Task (PVT) — Alertness & Reaction Speed
-import { clampScore } from './catalog.js';
 import { playGo, playError, playSoftTick, playComplete } from '../audio.js';
 
 const TOTAL_TRIALS = 7;
@@ -97,13 +96,11 @@ export function runPVTTest(container, { onProgress, onComplete }) {
     const fastest = Math.round(Math.min(...rts));
     const sd = Math.round(stdDev(rts));
     const lapses = rts.filter((t) => t > LAPSE_THRESHOLD_MS).length;
-    const score = clampScore(100 - (med - 190) / 3.0 - lapses * 7 - falseStarts * 3, 10, 100);
 
     progressFill.style.width = '100%';
     playComplete();
 
     onComplete({
-      score,
       primaryMetric: med,
       primaryUnit: 'ms',
       durationMs: performance.now() - startedAt,

@@ -1,5 +1,10 @@
-// Statistical & circadian inference engine for Cadence.
+// Statistical & circadian inference engine built on per-exercise z-scores.
+// Each exercise's parametric distribution (Log-Normal, Normal, Logit-Normal) is
+// fit independently from ALL attempts of that exercise, so every z-score updates
+// retroactively on every new attempt, deletion, or import.
+
 import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS } from './tests/catalog.js';
+import { fitExerciseDistributions, formatZ, formatZShort } from './stats.js';
 
 export const TIME_BLOCKS = [
   { id: 'early', label: 'Early', rangeLabel: '05:00–08:00', shortRange: '5–8h', match: (h) => h >= 5 && h < 8 },
@@ -10,7 +15,6 @@ export const TIME_BLOCKS = [
   { id: 'night', label: 'Night', rangeLabel: '20:00–05:00', shortRange: '20–5h', match: (h) => h >= 20 || h < 5 },
 ];
 
-// Monday-first weekday ordering matching calendar work-week intuition
 export const WEEKDAYS_MON_FIRST = [
   { dow: 1, short: 'Mon', full: 'Monday' },
   { dow: 2, short: 'Tue', full: 'Tuesday' },
@@ -25,17 +29,17 @@ export function timeBlockForHour(hour) {
   return TIME_BLOCKS.find((b) => b.match(hour)) || TIME_BLOCKS[5];
 }
 
-function summarize(scores) {
-  const n = scores.length;
+function summarizeZ(values) {
+  const valid = values.filter((v) => v !== null && v !== undefined && Number.isFinite(v));
+  const n = valid.length;
   if (n === 0) {
     return { n: 0, mean: null, median: null, min: null, max: null, sd: null };
   }
-  const sorted = [...scores].sort((a, b) => a - b);
-  const sum = scores.reduce((a, b) => a + b, 0);
-  const mean = sum / n;
+  const sorted = [...valid].sort((a, b) => a - b);
+  const mean = valid.reduce((a, b) => a + b, 0) / n;
   const mid = Math.floor(n / 2);
   const median = n % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-  const variance = scores.reduce((acc, v) => acc + (v - mean) ** 2, 0) / n;
+  const variance = valid.reduce((acc, v) => acc + (v - mean) ** 2, 0) / n;
   return {
     n,
     mean,
@@ -51,68 +55,76 @@ export function formatHour(hour) {
 }
 
 export function confidenceForCount(n) {
-  if (n >= 25) return { level: 'reliable', label: 'Reliable pattern' };
-  if (n >= 10) return { level: 'emerging', label: 'Emerging pattern' };
-  return { level: 'early', label: 'Early signal' };
+  if (n >= 25) return { level: 'reliable', label: 'Reliable' };
+  if (n >= 10) return { level: 'emerging', label: 'Emerging' };
+  return { level: 'early', label: 'Early' };
 }
 
 export function analyzeSessions(allSessions, { testFilter = 'all', rangeDays = 0 } = {}) {
+  // Always fit each exercise's distribution on ALL recorded sessions for that exercise
+  // so every attempt's z-score is retroactively up to date.
+  const { distributions, enriched } = fitExerciseDistributions(allSessions);
+
   const now = Date.now();
   const cutoff = rangeDays > 0 ? now - rangeDays * 86400000 : 0;
 
-  const filtered = allSessions
+  const filtered = enriched
     .filter((s) => (testFilter === 'all' || s.testId === testFilter))
     .filter((s) => (cutoff === 0 || s.timestamp >= cutoff))
     .sort((a, b) => a.timestamp - b.timestamp);
 
-  const overallScores = filtered.map((s) => s.score);
-  const overall = summarize(overallScores);
+  // Only sessions with a defined z-score (i.e. exercise has n >= 2) participate in z aggregations
+  const zScores = filtered.map((s) => s.z);
+  const overall = summarizeZ(zScores);
+  overall.totalRuns = filtered.length;
   const confidence = confidenceForCount(overall.n);
+
+  const activeDistribution = testFilter !== 'all' ? distributions[testFilter] : null;
 
   // Per time-of-day block
   const blockStats = TIME_BLOCKS.map((block) => {
     const items = filtered.filter((s) => block.match(s.localHour));
-    const stats = summarize(items.map((s) => s.score));
+    const stats = summarizeZ(items.map((s) => s.z));
     return {
       ...block,
       ...stats,
-      delta: overall.mean !== null && stats.mean !== null ? stats.mean - overall.mean : null,
+      rawCount: items.length,
     };
   });
 
-  // Per hour (0..23) — only populate hours present or keep full list
+  // Per hour (0..23)
   const hourStats = Array.from({ length: 24 }, (_, hour) => {
     const items = filtered.filter((s) => s.localHour === hour);
-    const stats = summarize(items.map((s) => s.score));
-    return { hour, label: formatHour(hour), ...stats };
+    const stats = summarizeZ(items.map((s) => s.z));
+    return { hour, label: formatHour(hour), ...stats, rawCount: items.length };
   });
 
-  // Per weekday (Monday -> Sunday)
+  // Per weekday (Mon -> Sun)
   const weekdayStats = WEEKDAYS_MON_FIRST.map((day) => {
     const items = filtered.filter((s) => s.dayOfWeek === day.dow);
-    const stats = summarize(items.map((s) => s.score));
+    const stats = summarizeZ(items.map((s) => s.z));
     return {
       ...day,
       isWeekend: day.dow === 0 || day.dow === 6,
       ...stats,
-      delta: overall.mean !== null && stats.mean !== null ? stats.mean - overall.mean : null,
+      rawCount: items.length,
     };
   });
 
-  // Weekday vs Weekend comparison
+  // Weekday vs Weekend
   const weekdayItems = filtered.filter((s) => !s.isWeekend);
   const weekendItems = filtered.filter((s) => s.isWeekend);
   const weekdayVsWeekend = {
-    weekday: summarize(weekdayItems.map((s) => s.score)),
-    weekend: summarize(weekendItems.map((s) => s.score)),
+    weekday: summarizeZ(weekdayItems.map((s) => s.z)),
+    weekend: summarizeZ(weekendItems.map((s) => s.z)),
   };
 
-  // 7 × 6 Day × TimeBlock heatmap matrix
+  // 7 × 6 Day × TimeBlock heatmap
   const heatmap = WEEKDAYS_MON_FIRST.map((day) => ({
     ...day,
     cells: TIME_BLOCKS.map((block) => {
       const items = filtered.filter((s) => s.dayOfWeek === day.dow && block.match(s.localHour));
-      const stats = summarize(items.map((s) => s.score));
+      const stats = summarizeZ(items.map((s) => s.z));
       return {
         dayShort: day.short,
         dayFull: day.full,
@@ -120,14 +132,16 @@ export function analyzeSessions(allSessions, { testFilter = 'all', rangeDays = 0
         blockLabel: block.label,
         rangeLabel: block.rangeLabel,
         ...stats,
+        rawCount: items.length,
       };
     }),
   }));
 
-  // Longitudinal trend with 5-session rolling average
-  const trendPoints = filtered.map((s, idx) => {
+  // Longitudinal trend (points with defined z) with 5-session rolling mean
+  const trendSource = filtered.filter((s) => Number.isFinite(s.z));
+  const trendPoints = trendSource.map((s, idx) => {
     const start = Math.max(0, idx - 4);
-    const win = filtered.slice(start, idx + 1).map((x) => x.score);
+    const win = trendSource.slice(start, idx + 1).map((x) => x.z);
     const rolling = win.reduce((a, b) => a + b, 0) / win.length;
     return {
       id: s.id,
@@ -136,25 +150,25 @@ export function analyzeSessions(allSessions, { testFilter = 'all', rangeDays = 0
       timeLabel: new Date(s.timestamp).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
       testId: s.testId,
       testName: TEST_MAP[s.testId]?.shortName || s.testId,
-      score: s.score,
+      primaryMetric: s.primaryMetric,
+      primaryUnit: s.primaryUnit,
+      z: s.z,
       rolling,
     };
   });
 
-  // Per-domain summary (always across rangeDays, independent of testFilter for context)
-  const rangeScoped = allSessions.filter((s) => (cutoff === 0 || s.timestamp >= cutoff));
+  // Per-exercise domain & distribution summary
+  const rangeScoped = enriched.filter((s) => (cutoff === 0 || s.timestamp >= cutoff));
   const domainStats = TEST_CATALOG.map((test) => {
+    const dist = distributions[test.id];
     const items = rangeScoped.filter((s) => s.testId === test.id);
-    const stats = summarize(items.map((s) => s.score));
-    const primaries = items.map((s) => s.primaryMetric).filter((v) => Number.isFinite(v));
-    const avgPrimary = primaries.length ? primaries.reduce((a, b) => a + b, 0) / primaries.length : null;
+    const stats = summarizeZ(items.map((s) => s.z));
 
-    // Best block per domain
     let bestBlock = null;
     for (const block of TIME_BLOCKS) {
-      const bItems = items.filter((s) => block.match(s.localHour));
+      const bItems = items.filter((s) => block.match(s.localHour) && Number.isFinite(s.z));
       if (bItems.length >= 2) {
-        const bMean = bItems.reduce((a, b) => a + b.score, 0) / bItems.length;
+        const bMean = bItems.reduce((a, b) => a + b.z, 0) / bItems.length;
         if (!bestBlock || bMean > bestBlock.mean) {
           bestBlock = { label: block.label, rangeLabel: block.rangeLabel, mean: bMean, n: bItems.length };
         }
@@ -163,19 +177,20 @@ export function analyzeSessions(allSessions, { testFilter = 'all', rangeDays = 0
 
     return {
       test,
+      dist,
       ...stats,
-      avgPrimary,
+      rawCount: items.length,
       bestBlock,
     };
   });
 
-  // Tag impact deltas (sessions with tag vs sessions without tag)
+  // Tag impact deltas in z units
   const tagImpacts = CONTEXT_TAGS.map((tag) => {
-    const withTag = filtered.filter((s) => Array.isArray(s.tags) && s.tags.includes(tag.id));
-    const withoutTag = filtered.filter((s) => !Array.isArray(s.tags) || !s.tags.includes(tag.id));
+    const withTag = filtered.filter((s) => Number.isFinite(s.z) && Array.isArray(s.tags) && s.tags.includes(tag.id));
+    const withoutTag = filtered.filter((s) => Number.isFinite(s.z) && (!Array.isArray(s.tags) || !s.tags.includes(tag.id)));
     if (withTag.length === 0 || withoutTag.length === 0) return null;
-    const withMean = withTag.reduce((a, b) => a + b.score, 0) / withTag.length;
-    const withoutMean = withoutTag.reduce((a, b) => a + b.score, 0) / withoutTag.length;
+    const withMean = withTag.reduce((a, b) => a + b.z, 0) / withTag.length;
+    const withoutMean = withoutTag.reduce((a, b) => a + b.z, 0) / withoutTag.length;
     return {
       id: tag.id,
       label: tag.label,
@@ -186,7 +201,7 @@ export function analyzeSessions(allSessions, { testFilter = 'all', rangeDays = 0
     };
   }).filter(Boolean).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
 
-  // Identify Peak and Trough blocks (prefer blocks with n >= 2 when available)
+  // Peak / Trough blocks
   const populatedBlocks = blockStats.filter((b) => b.n > 0);
   const reliableBlocks = blockStats.filter((b) => b.n >= 2);
   const blockPool = reliableBlocks.length >= 2 ? reliableBlocks : populatedBlocks;
@@ -194,13 +209,7 @@ export function analyzeSessions(allSessions, { testFilter = 'all', rangeDays = 0
   const peakBlock = sortedBlocks[0] || null;
   const troughBlock = sortedBlocks.length >= 2 ? sortedBlocks[sortedBlocks.length - 1] : null;
 
-  // Peak hour (prefer n >= 2)
-  const populatedHours = hourStats.filter((h) => h.n > 0);
-  const reliableHours = hourStats.filter((h) => h.n >= 2);
-  const hourPool = reliableHours.length >= 2 ? reliableHours : populatedHours;
-  const peakHour = [...hourPool].sort((a, b) => b.mean - a.mean)[0] || null;
-
-  // Best weekday (prefer n >= 2)
+  // Best / softest weekday
   const populatedDays = weekdayStats.filter((d) => d.n > 0);
   const reliableDays = weekdayStats.filter((d) => d.n >= 2);
   const dayPool = reliableDays.length >= 2 ? reliableDays : populatedDays;
@@ -208,67 +217,47 @@ export function analyzeSessions(allSessions, { testFilter = 'all', rangeDays = 0
   const bestDay = sortedDays[0] || null;
   const softestDay = sortedDays.length >= 2 ? sortedDays[sortedDays.length - 1] : null;
 
-  // Chronotype label based on peak block
-  let chronotype = null;
-  if (peakBlock && overall.n >= 6) {
-    if (peakBlock.id === 'early' || peakBlock.id === 'morning') chronotype = 'Morning peak';
-    else if (peakBlock.id === 'midday') chronotype = 'Midday peak';
-    else if (peakBlock.id === 'afternoon') chronotype = 'Afternoon peak';
-    else chronotype = 'Evening peak';
-  }
-
-  // Concise single-line scheduling takeaways
+  // Concise z-based guidance bullets
   const guidance = [];
   if (peakBlock) {
     guidance.push({
       title: 'Peak',
-      text: `${peakBlock.label} (${peakBlock.rangeLabel}) · avg ${Math.round(peakBlock.mean)}`,
+      text: `${peakBlock.label} (${peakBlock.rangeLabel}) · ${formatZShort(peakBlock.mean)}`,
     });
   }
   if (troughBlock && peakBlock && peakBlock.id !== troughBlock.id) {
     guidance.push({
       title: 'Dip',
-      text: `${troughBlock.label} (${troughBlock.rangeLabel}) · avg ${Math.round(troughBlock.mean)}`,
+      text: `${troughBlock.label} (${troughBlock.rangeLabel}) · ${formatZShort(troughBlock.mean)}`,
     });
   }
   if (weekdayVsWeekend.weekday.n >= 2 && weekdayVsWeekend.weekend.n >= 2) {
     guidance.push({
       title: 'Week',
-      text: `Wkday ${Math.round(weekdayVsWeekend.weekday.mean)} vs Wkend ${Math.round(weekdayVsWeekend.weekend.mean)}`,
+      text: `Wkday ${formatZShort(weekdayVsWeekend.weekday.mean)} vs Wkend ${formatZShort(weekdayVsWeekend.weekend.mean)}`,
     });
   }
   if (tagImpacts.length > 0) {
-    const topTag = tagImpacts.find((t) => Math.abs(t.delta) >= 2 && t.n >= 2);
+    const topTag = tagImpacts.find((t) => Math.abs(t.delta) >= 0.15 && t.n >= 2);
     if (topTag) {
-      const sign = topTag.delta >= 0 ? '+' : '';
       guidance.push({
         title: 'Tag',
-        text: `${topTag.label} (${sign}${Math.round(topTag.delta)} pts)`,
+        text: `${topTag.label} (${formatZShort(topTag.delta)})`,
       });
     }
   }
   if (guidance.length < 4 && bestDay && softestDay && bestDay.dow !== softestDay.dow) {
     guidance.push({
       title: 'Best day',
-      text: `${bestDay.short} ${Math.round(bestDay.mean)} · Low ${softestDay.short} ${Math.round(softestDay.mean)}`,
+      text: `${bestDay.short} ${formatZShort(bestDay.mean)} · Low ${softestDay.short} ${formatZShort(softestDay.mean)}`,
     });
-  }
-
-  // Domain-specific peak split note if two domains peak at different times
-  const domainsWithPeak = domainStats.filter((d) => d.bestBlock);
-  if (domainsWithPeak.length >= 2 && guidance.length < 4) {
-    const a = domainsWithPeak[0];
-    const b = domainsWithPeak.find((d) => d.bestBlock.label !== a.bestBlock.label);
-    if (b) {
-      guidance.push({
-        title: 'Split',
-        text: `${a.test.shortName}: ${a.bestBlock.label} · ${b.test.shortName}: ${b.bestBlock.label}`,
-      });
-    }
   }
 
   return {
     filtered,
+    enriched,
+    distributions,
+    activeDistribution,
     overall,
     confidence,
     blockStats,
@@ -281,10 +270,10 @@ export function analyzeSessions(allSessions, { testFilter = 'all', rangeDays = 0
     tagImpacts,
     peakBlock,
     troughBlock,
-    peakHour,
     bestDay,
     softestDay,
-    chronotype,
     guidance,
+    formatZ,
+    formatZShort,
   };
 }

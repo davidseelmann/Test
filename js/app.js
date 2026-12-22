@@ -1,10 +1,10 @@
-// Cadence — minimal mobile-first one-tap controller.
-import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS, formatPrimaryValue } from './tests/catalog.js?v=2';
-import { runPVTTest } from './tests/pvt.js?v=2';
-import { runStroopTest } from './tests/stroop.js?v=2';
-import { runSpatialTest } from './tests/spatial.js?v=2';
-import { runNBackTest } from './tests/nback.js?v=2';
-import { runTrailTest } from './tests/trail.js?v=2';
+// Cadence — minimal mobile-first one-tap controller with native metrics & retroactive z-scores.
+import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS, formatPrimaryValue } from './tests/catalog.js?v=3';
+import { runPVTTest } from './tests/pvt.js?v=3';
+import { runStroopTest } from './tests/stroop.js?v=3';
+import { runSpatialTest } from './tests/spatial.js?v=3';
+import { runNBackTest } from './tests/nback.js?v=3';
+import { runTrailTest } from './tests/trail.js?v=3';
 import {
   loadSessions,
   hydrateFromIndexedDB,
@@ -20,15 +20,17 @@ import {
   importJSON,
   getStorageStatus,
   generateSampleSessions,
-} from './storage.js?v=2';
-import { analyzeSessions, timeBlockForHour } from './analysis.js?v=2';
+} from './storage.js?v=3';
+import { fitExerciseDistributions, formatZ, formatZShort, zClass } from './stats.js?v=3';
+import { analyzeSessions, timeBlockForHour } from './analysis.js?v=3';
 import {
   renderCircadianChart,
   renderWeekdayChart,
   renderScheduleHeatmap,
   renderTrendChart,
-} from './charts.js?v=2';
-import { setSoundEnabled } from './audio.js?v=2';
+  renderDistributionChart,
+} from './charts.js?v=3';
+import { setSoundEnabled } from './audio.js?v=3';
 
 const TEST_RUNNERS = {
   pvt: runPVTTest,
@@ -126,15 +128,20 @@ function renderCatalogView() {
   const dayStr = now.toLocaleDateString(undefined, { weekday: 'short' });
   const timeStr = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   const total = state.sessions.length;
+  const { enriched } = fitExerciseDistributions(state.sessions);
   const quickStats = total >= 3 ? analyzeSessions(state.sessions) : null;
   const statusRight = quickStats?.peakBlock
     ? `Peak ${quickStats.peakBlock.label}`
     : `${total} ${total === 1 ? 'run' : 'runs'}`;
 
   const tilesHtml = TEST_CATALOG.map((test) => {
-    const runs = state.sessions.filter((s) => s.testId === test.id);
+    const runs = enriched.filter((s) => s.testId === test.id);
     const latest = runs.length ? runs[runs.length - 1] : null;
-    const sub = latest ? formatPrimaryValue(test.id, latest.primaryMetric) : test.hint;
+    let sub = test.hint;
+    if (latest) {
+      const metricStr = formatPrimaryValue(test.id, latest.primaryMetric);
+      sub = Number.isFinite(latest.z) ? `${metricStr} · ${formatZShort(latest.z)}` : metricStr;
+    }
 
     return `
       <button type="button" class="launcher-tile" id="card-${test.id}" data-launch="${test.id}">
@@ -170,7 +177,7 @@ function renderCatalogView() {
           </div>
           <div class="tile-body">
             <span class="tile-title">Analysis</span>
-            <span class="tile-sub">${total > 0 ? 'Trends & peak' : 'View charts'}</span>
+            <span class="tile-sub">${total > 0 ? 'z-scores & peak' : 'View charts'}</span>
           </div>
         </a>
       </div>
@@ -227,34 +234,34 @@ function renderTestView(testId) {
       },
       onComplete: (result) => {
         cleanupActiveTest();
-        const prior = state.sessions.filter((s) => s.testId === testId);
-        const priorAvg = prior.length
-          ? prior.reduce((a, b) => a + b.score, 0) / prior.length
-          : null;
-
         const record = createSessionRecord({
           testId,
-          score: result.score,
           primaryMetric: result.primaryMetric,
           primaryUnit: result.primaryUnit,
           metrics: result.metrics,
           durationMs: result.durationMs,
         });
         state.sessions = saveSession(record);
-        showResult(record, result.summaryItems, priorAvg);
+
+        // Retroactively refit this exercise's distribution including the new attempt
+        const { distributions, enriched } = fitExerciseDistributions(state.sessions);
+        const savedEnriched = enriched.find((s) => s.id === record.id) || record;
+        const dist = distributions[testId];
+        showResult(savedEnriched, result.summaryItems, dist);
       },
     });
   }
 
-  function showResult(record, summaryItems, priorAvg) {
+  function showResult(record, summaryItems, dist) {
     progressText.textContent = 'Saved';
-    const delta = priorAvg !== null ? Math.round(record.score - priorAvg) : null;
-    let deltaHtml = '<span class="result-delta is-flat">Baseline</span>';
-    if (delta !== null) {
-      if (delta > 0) deltaHtml = `<span class="result-delta is-up">+${delta}</span>`;
-      else if (delta < 0) deltaHtml = `<span class="result-delta is-down">${delta}</span>`;
-      else deltaHtml = '<span class="result-delta is-flat">±0</span>';
-    }
+    const hasZ = Number.isFinite(record.z);
+    const deltaHtml = hasZ
+      ? `<span class="result-delta ${zClass(record.z)}">${formatZ(record.z)}</span>`
+      : `<span class="result-delta is-flat">1st run</span>`;
+
+    const distLine = dist.n >= 2
+      ? `${dist.modelLabel} · μ ${dist.centerFormatted} · n=${dist.n}`
+      : `${dist.modelLabel} · n=${dist.n}`;
 
     const metricsHtml = summaryItems.map((m) => `
       <div class="metric-cell">
@@ -270,11 +277,12 @@ function renderTestView(testId) {
     stageCard.innerHTML = `
       <div class="result-view">
         <div class="result-hero">
-          <div class="result-score-num">${record.score}</div>
+          <div class="result-score-num">${formatPrimaryValue(record.testId, record.primaryMetric)}</div>
           <div class="result-meta-row">
             ${deltaHtml}
             <span class="result-timestamp">${timeBlockForHour(record.localHour).label}</span>
           </div>
+          <div class="result-dist-line mono">${distLine}</div>
         </div>
 
         <div class="result-metrics-grid">
@@ -350,10 +358,11 @@ function renderAnalysisView() {
     </div>
   ` : '';
 
-  const hasData = analysis.overall.n > 0;
+  const hasAnyRuns = analysis.filtered.length > 0;
+  const hasZ = analysis.overall.n > 0;
 
   let bodyHtml = '';
-  if (!hasData) {
+  if (!hasAnyRuns) {
     bodyHtml = `
       <div class="empty-state">
         <h2>No runs yet</h2>
@@ -364,14 +373,16 @@ function renderAnalysisView() {
       </div>
     `;
   } else {
+    const activeDist = analysis.activeDistribution;
     const peakVal = analysis.peakBlock ? analysis.peakBlock.label : '—';
-    const peakSub = analysis.peakBlock ? analysis.peakBlock.shortRange : '';
+    const peakSub = analysis.peakBlock ? `${analysis.peakBlock.shortRange} · ${formatZShort(analysis.peakBlock.mean)}` : 'Need 2+';
 
     const dayVal = analysis.bestDay ? analysis.bestDay.short : '—';
-    const daySub = analysis.bestDay ? `${Math.round(analysis.bestDay.mean)}` : '';
+    const daySub = analysis.bestDay ? formatZShort(analysis.bestDay.mean) : 'Need 2+';
 
-    const avgVal = analysis.overall.mean !== null ? String(Math.round(analysis.overall.mean)) : '—';
-    const avgSub = `n=${analysis.overall.n}`;
+    const thirdKicker = activeDist ? activeDist.modelLabel : 'Runs';
+    const thirdVal = activeDist ? activeDist.centerFormatted : String(analysis.overall.totalRuns);
+    const thirdSub = activeDist ? `n=${activeDist.n}` : `${analysis.overall.n} scored`;
 
     const guidanceHtml = analysis.guidance.length ? `
       <section class="guidance-panel" aria-label="Insights">
@@ -386,27 +397,40 @@ function renderAnalysisView() {
       </section>
     ` : '';
 
-    const domainBarsHtml = analysis.domainStats.map((d) => `
-      <div class="domain-row">
-        <div class="domain-row-top">
-          <span class="domain-row-name">
+    // Single-exercise fitted distribution card when filtered
+    const distCardHtml = activeDist ? `
+      <article class="chart-card">
+        <div class="chart-card-head">
+          <h2>${TEST_MAP[activeDist.testId].name} · ${activeDist.modelLabel}</h2>
+          <span class="duration-label">μ ${activeDist.centerFormatted} · n=${activeDist.n}</span>
+        </div>
+        <div class="chart-container" id="chart-dist"></div>
+      </article>
+    ` : '';
+
+    // Per-exercise independent distribution summary rows
+    const domainRowsHtml = analysis.domainStats.map((d) => {
+      const dist = d.dist;
+      const centerText = dist.n > 0 ? dist.centerFormatted : '—';
+      const metaRight = dist.n >= 2
+        ? `μ ${centerText} · n=${dist.n}${d.bestBlock ? ` · ${d.bestBlock.label}` : ''}`
+        : (dist.n === 1 ? `${centerText} · n=1` : '—');
+      return `
+        <div class="dist-summary-row">
+          <div class="dist-summary-left">
             <span class="domain-dot" style="background:${d.test.accent}"></span>
-            ${d.test.shortName}
-          </span>
-          <span class="domain-row-meta">
-            ${d.n > 0 ? `${Math.round(d.mean)}${d.bestBlock ? ` · ${d.bestBlock.label}` : ''}` : '—'}
-          </span>
+            <span class="domain-row-name">${d.test.shortName}</span>
+            <span class="dist-model-tag">${dist.modelLabel}</span>
+          </div>
+          <span class="domain-row-meta">${metaRight}</span>
         </div>
-        <div class="domain-bar-track">
-          <div class="domain-bar-fill" style="width:${d.n > 0 ? Math.round(d.mean) : 0}%;background:${d.test.accent};opacity:${d.n > 0 ? 0.85 : 0};"></div>
-        </div>
-      </div>
-    `).join('');
+      `;
+    }).join('');
 
     const tagImpactHtml = analysis.tagImpacts.length ? `
       <div class="tag-impact-list">
         ${analysis.tagImpacts.map((t) => {
-          const pct = Math.min(48, Math.abs(t.delta) * 3.2);
+          const pct = Math.min(48, Math.abs(t.delta) * 28);
           const isPos = t.delta >= 0;
           return `
             <div class="tag-impact-row">
@@ -416,7 +440,7 @@ function renderAnalysisView() {
                 <div class="tag-impact-bar ${isPos ? 'is-pos' : 'is-neg'}"
                   style="${isPos ? `left:50%;width:${pct.toFixed(1)}%` : `right:50%;width:${pct.toFixed(1)}%`}"></div>
               </div>
-              <span class="tag-impact-delta ${isPos ? 'is-pos' : 'is-neg'}">${isPos ? '+' : ''}${Math.round(t.delta)} (${t.n})</span>
+              <span class="tag-impact-delta ${isPos ? 'is-pos' : 'is-neg'}">${formatZShort(t.delta)} (${t.n})</span>
             </div>
           `;
         }).join('')}
@@ -426,6 +450,7 @@ function renderAnalysisView() {
     const recentRows = [...analysis.filtered].reverse().slice(0, 40).map((s) => {
       const test = TEST_MAP[s.testId];
       const tags = (s.tags || []).map((id) => `<span class="mini-tag">${id.replace('-', ' ')}</span>`).join('');
+      const zCellClass = Number.isFinite(s.z) ? zClass(s.z) : 'is-flat';
       return `
         <tr>
           <td class="mono" style="white-space:nowrap;font-size:0.78rem;">${formatDateTime(s.timestamp)}</td>
@@ -435,8 +460,8 @@ function renderAnalysisView() {
               ${test?.shortName || s.testId}
             </span>
           </td>
-          <td class="mono" style="font-weight:600;">${s.score}</td>
-          <td class="mono" style="color:var(--ink-secondary);">${formatPrimaryValue(s.testId, s.primaryMetric)}</td>
+          <td class="mono" style="font-weight:600;">${formatPrimaryValue(s.testId, s.primaryMetric)}</td>
+          <td class="mono z-cell ${zCellClass}">${Number.isFinite(s.z) ? formatZ(s.z) : '—'}</td>
           <td><div class="table-tags">${tags || ''}</div></td>
           <td style="text-align:right;">
             ${state.samplePreview ? '' : `
@@ -465,18 +490,20 @@ function renderAnalysisView() {
           <div class="insight-detail mono">${daySub}</div>
         </div>
         <div class="insight-card">
-          <span class="insight-kicker">Avg</span>
-          <div class="insight-value mono">${avgVal}</div>
-          <div class="insight-detail mono">${avgSub}</div>
+          <span class="insight-kicker">${thirdKicker}</span>
+          <div class="insight-value mono">${thirdVal}</div>
+          <div class="insight-detail mono">${thirdSub}</div>
         </div>
       </div>
 
       ${guidanceHtml}
 
       <div class="charts-stack">
+        ${distCardHtml}
+
         <article class="chart-card">
           <div class="chart-card-head">
-            <h2>Time of day</h2>
+            <h2>Time of day (z)</h2>
             <div class="mode-toggle" role="group" aria-label="Chart granularity">
               <button type="button" id="mode-blocks-btn" class="${state.circadianMode === 'blocks' ? 'is-active' : ''}">Blocks</button>
               <button type="button" id="mode-hours-btn" class="${state.circadianMode === 'hours' ? 'is-active' : ''}">Hourly</button>
@@ -488,14 +515,14 @@ function renderAnalysisView() {
         <div class="charts-two-col">
           <article class="chart-card">
             <div class="chart-card-head">
-              <h2>By day</h2>
+              <h2>By day (z)</h2>
             </div>
             <div class="chart-container" id="chart-weekday"></div>
           </article>
 
           <article class="chart-card">
             <div class="chart-card-head">
-              <h2>Trend</h2>
+              <h2>Trend (z)</h2>
             </div>
             <div class="chart-container" id="chart-trend"></div>
           </article>
@@ -503,16 +530,16 @@ function renderAnalysisView() {
 
         <article class="chart-card">
           <div class="chart-card-head">
-            <h2>Heatmap</h2>
+            <h2>Heatmap (z)</h2>
             <div class="heatmap-scale" aria-hidden="true">
-              <span>Low</span>
+              <span>−σ</span>
               <span class="heatmap-scale-bar">
-                <span style="background:rgb(243,229,217)"></span>
-                <span style="background:rgb(232,236,226)"></span>
-                <span style="background:rgb(168,200,186)"></span>
+                <span style="background:rgb(214,152,134)"></span>
+                <span style="background:rgb(235,233,226)"></span>
+                <span style="background:rgb(140,162,151)"></span>
                 <span style="background:rgb(45,90,76)"></span>
               </span>
-              <span>Peak</span>
+              <span>+σ</span>
             </div>
           </div>
           <div class="heatmap-wrap">
@@ -523,14 +550,14 @@ function renderAnalysisView() {
         <div class="charts-two-col">
           <article class="chart-card">
             <div class="chart-card-head">
-              <h2>Domains</h2>
+              <h2>Distributions</h2>
             </div>
-            <div class="domain-bars">${domainBarsHtml}</div>
+            <div class="domain-bars">${domainRowsHtml}</div>
           </article>
 
           <article class="chart-card">
             <div class="chart-card-head">
-              <h2>Tags</h2>
+              <h2>Tags (Δz)</h2>
             </div>
             ${tagImpactHtml}
           </article>
@@ -548,8 +575,8 @@ function renderAnalysisView() {
               <tr>
                 <th>When</th>
                 <th>Game</th>
-                <th>Score</th>
                 <th>Metric</th>
+                <th>z</th>
                 <th>Tags</th>
                 <th></th>
               </tr>
@@ -601,7 +628,10 @@ function renderAnalysisView() {
     </section>
   `;
 
-  if (hasData) {
+  if (hasAnyRuns) {
+    if (analysis.activeDistribution) {
+      renderDistributionChart(appRoot.querySelector('#chart-dist'), analysis.activeDistribution);
+    }
     renderCircadianChart(appRoot.querySelector('#chart-circadian'), analysis, state.circadianMode);
     renderWeekdayChart(appRoot.querySelector('#chart-weekday'), analysis);
     renderTrendChart(appRoot.querySelector('#chart-trend'), analysis);
@@ -653,8 +683,9 @@ function renderAnalysisView() {
       showToast('Nothing to export');
       return;
     }
+    const { enriched } = fitExerciseDistributions(state.sessions);
     const stamp = new Date().toISOString().slice(0, 10);
-    downloadFile(`cadence-${stamp}.json`, exportJSON(state.sessions), 'application/json');
+    downloadFile(`cadence-${stamp}.json`, exportJSON(enriched), 'application/json');
     showToast('Exported JSON');
   });
 
@@ -663,8 +694,9 @@ function renderAnalysisView() {
       showToast('Nothing to export');
       return;
     }
+    const { enriched } = fitExerciseDistributions(state.sessions);
     const stamp = new Date().toISOString().slice(0, 10);
-    downloadFile(`cadence-${stamp}.csv`, exportCSV(state.sessions), 'text/csv');
+    downloadFile(`cadence-${stamp}.csv`, exportCSV(enriched), 'text/csv');
     showToast('Exported CSV');
   });
 

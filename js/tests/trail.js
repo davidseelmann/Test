@@ -1,5 +1,4 @@
 // Trail Switch (Trail Making Test Part B) — Processing Speed & Mental Flexibility
-import { clampScore } from './catalog.js';
 import { playSoftTick, playError, playComplete } from '../audio.js';
 
 const SEQUENCE = ['1', 'A', '2', 'B', '3', 'C', '4', 'D', '5', 'E', '6', 'F', '7', 'G', '8', 'H'];
@@ -120,12 +119,7 @@ export function runTrailTest(container, { onProgress, onComplete }) {
     progressEl.style.width = '100%';
     playComplete();
 
-    // Anchor: 14s -> 100, 55s -> 20, minus 4 pts per error
-    const speedScore = 100 - ((elapsedSec - 14) / 41) * 80;
-    const score = clampScore(speedScore - errors * 4, 10, 100);
-
     onComplete({
-      score,
       primaryMetric: elapsedSec,
       primaryUnit: 's',
       durationMs: performance.now() - mountedAt,

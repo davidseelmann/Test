@@ -147,22 +147,32 @@ async function idbGetAll() {
   });
 }
 
-// Compact cookie encoding: array of tuples [id, testId, ts, score, primaryMetric, primaryUnit, tags]
+// Compact cookie encoding: [id, testId, ts, primaryMetric, primaryUnit, tags]
 function encodeCompactSession(s) {
   return [
     s.id,
     s.testId,
     s.timestamp,
-    Math.round(s.score),
-    s.primaryMetric,
+    Number(s.primaryMetric),
     s.primaryUnit,
     Array.isArray(s.tags) ? s.tags : [],
   ];
 }
 
 function decodeCompactSession(arr) {
-  if (!Array.isArray(arr) || arr.length < 6) return null;
-  const [id, testId, timestamp, score, primaryMetric, primaryUnit, tags] = arr;
+  if (!Array.isArray(arr) || arr.length < 5) return null;
+  // Support both new 6-element tuples and legacy 7-element tuples (with old score at index 3)
+  let id;
+  let testId;
+  let timestamp;
+  let primaryMetric;
+  let primaryUnit;
+  let tags;
+  if (arr.length >= 7) {
+    [id, testId, timestamp, , primaryMetric, primaryUnit, tags] = arr;
+  } else {
+    [id, testId, timestamp, primaryMetric, primaryUnit, tags] = arr;
+  }
   const d = new Date(timestamp);
   if (Number.isNaN(d.getTime())) return null;
   const dow = d.getDay();
@@ -175,7 +185,6 @@ function decodeCompactSession(arr) {
     localMinute: d.getMinutes(),
     dayOfWeek: dow,
     isWeekend: dow === 0 || dow === 6,
-    score: Number(score),
     primaryMetric: Number(primaryMetric),
     primaryUnit: String(primaryUnit || ''),
     metrics: {},
@@ -314,7 +323,7 @@ export async function hydrateFromIndexedDB() {
   return { updated: false, sessions: current };
 }
 
-export function createSessionRecord({ testId, score, primaryMetric, primaryUnit, metrics, durationMs = 0, tags = [], timestamp = Date.now() }) {
+export function createSessionRecord({ testId, primaryMetric, primaryUnit, metrics, durationMs = 0, tags = [], timestamp = Date.now() }) {
   const d = new Date(timestamp);
   const dow = d.getDay();
   const rand = Math.random().toString(36).slice(2, 7);
@@ -327,7 +336,6 @@ export function createSessionRecord({ testId, score, primaryMetric, primaryUnit,
     localMinute: d.getMinutes(),
     dayOfWeek: dow, // 0 = Sun, 1 = Mon, ..., 6 = Sat
     isWeekend: dow === 0 || dow === 6,
-    score: Math.round(score),
     primaryMetric: Number(primaryMetric),
     primaryUnit: String(primaryUnit),
     metrics: metrics || {},
@@ -376,7 +384,7 @@ export function clearAllSessions() {
 export function exportJSON(sessions = loadSessions()) {
   const payload = {
     app: 'Cadence',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     count: sessions.length,
     sessions,
@@ -387,7 +395,7 @@ export function exportJSON(sessions = loadSessions()) {
 export function exportCSV(sessions = loadSessions()) {
   const headers = [
     'id', 'testId', 'iso', 'localHour', 'localMinute', 'dayOfWeek', 'isWeekend',
-    'score', 'primaryMetric', 'primaryUnit', 'tags', 'durationMs',
+    'primaryMetric', 'primaryUnit', 'zScore', 'distribution', 'tags', 'durationMs',
   ];
   const escape = (val) => {
     const str = val === null || val === undefined ? '' : String(val);
@@ -406,9 +414,10 @@ export function exportCSV(sessions = loadSessions()) {
       escape(s.localMinute),
       escape(s.dayOfWeek),
       escape(s.isWeekend),
-      escape(s.score),
       escape(s.primaryMetric),
       escape(s.primaryUnit),
+      escape(Number.isFinite(s.z) ? s.z.toFixed(4) : ''),
+      escape(s.distModel || ''),
       escape((s.tags || []).join('|')),
       escape(s.durationMs || 0),
     ].join(','));
@@ -427,7 +436,8 @@ export function importJSON(rawText) {
   let added = 0;
 
   for (const item of incoming) {
-    if (!item || !item.id || !item.testId || !Number.isFinite(Number(item.timestamp)) || !Number.isFinite(Number(item.score))) {
+    const hasPrimary = item && Number.isFinite(Number(item.primaryMetric));
+    if (!item || !item.id || !item.testId || !Number.isFinite(Number(item.timestamp)) || !hasPrimary) {
       continue;
     }
     if (!byId.has(item.id)) {
@@ -443,8 +453,7 @@ export function importJSON(rawText) {
         localMinute: Number.isFinite(item.localMinute) ? item.localMinute : d.getMinutes(),
         dayOfWeek: Number.isFinite(item.dayOfWeek) ? item.dayOfWeek : dow,
         isWeekend: typeof item.isWeekend === 'boolean' ? item.isWeekend : (dow === 0 || dow === 6),
-        score: Math.max(0, Math.min(100, Math.round(Number(item.score)))),
-        primaryMetric: Number(item.primaryMetric ?? item.score),
+        primaryMetric: Number(item.primaryMetric),
         primaryUnit: String(item.primaryUnit ?? ''),
         metrics: item.metrics && typeof item.metrics === 'object' ? item.metrics : {},
         tags: Array.isArray(item.tags) ? item.tags.map(String) : [],
@@ -487,39 +496,42 @@ function mulberry32(seed) {
   };
 }
 
+function randNormal(rand) {
+  const u1 = Math.max(1e-6, rand());
+  const u2 = rand();
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
+
 export function generateSampleSessions() {
   const rand = mulberry32(42197);
   const testIds = ['pvt', 'stroop', 'spatial', 'nback', 'trail'];
   const hoursPool = [7, 8, 9, 10, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
 
-  // Realistic circadian rhythm curve centered around a mid-morning peak (9–11am)
-  // with a classic post-lunch dip (14–16h) and gentle late-afternoon rebound (17–18h).
-  const hourEffect = (h, testId) => {
-    let base = 0;
-    if (h >= 9 && h <= 11) base = 11;
-    else if (h === 8 || h === 12) base = 5;
-    else if (h === 13) base = -1;
-    else if (h >= 14 && h <= 15) base = -10;
-    else if (h === 16) base = -5;
-    else if (h === 17 || h === 18) base = 4;
-    else if (h === 19 || h === 20) base = -2;
-    else if (h >= 21) base = -9;
-    else base = -4;
+  // Latent z-shift for circadian rhythm (mid-morning peak, post-lunch dip, late-afternoon rebound)
+  const hourZShift = (h, testId) => {
+    let z = 0;
+    if (h >= 9 && h <= 11) z = 0.85;
+    else if (h === 8 || h === 12) z = 0.35;
+    else if (h === 13) z = -0.1;
+    else if (h >= 14 && h <= 15) z = -0.75;
+    else if (h === 16) z = -0.35;
+    else if (h === 17 || h === 18) z = 0.3;
+    else if (h === 19 || h === 20) z = -0.2;
+    else if (h >= 21) z = -0.7;
+    else z = -0.3;
 
-    // Slight domain differentiation: reaction peaks slightly earlier, memory holds well late afternoon
-    if (testId === 'pvt' && h >= 8 && h <= 10) base += 3;
-    if (testId === 'nback' && (h === 10 || h === 11)) base += 3;
-    if (testId === 'spatial' && h >= 17 && h <= 18) base += 4;
-    return base;
+    if (testId === 'pvt' && h >= 8 && h <= 10) z += 0.25;
+    if (testId === 'nback' && (h === 10 || h === 11)) z += 0.2;
+    if (testId === 'spatial' && h >= 17 && h <= 18) z += 0.3;
+    return z;
   };
 
-  const weekdayEffect = (dow) => {
-    // Tue/Wed/Thu crispest; Fri slight fatigue; Weekend relaxed mid-level
-    if (dow === 2 || dow === 3) return 5;
-    if (dow === 4) return 3;
-    if (dow === 1) return 1;
-    if (dow === 5) return -4;
-    if (dow === 6) return -1;
+  const weekdayZShift = (dow) => {
+    if (dow === 2 || dow === 3) return 0.35;
+    if (dow === 4) return 0.2;
+    if (dow === 1) return 0.05;
+    if (dow === 5) return -0.3;
+    if (dow === 6) return -0.05;
     return 0;
   };
 
@@ -536,63 +548,50 @@ export function generateSampleSessions() {
     const dow = d.getDay();
     const testId = testIds[(i + Math.floor(rand() * 2)) % testIds.length];
 
-    // Gentle upward practice drift across the 4-week window
-    const practiceDrift = (i / 64) * 5;
+    const practiceZ = (i / 64) * 0.25;
     const tags = [];
-    let tagEffect = 0;
+    let tagZ = 0;
 
-    if (hour <= 11 && rand() < 0.58) {
-      tags.push('caffeinated');
-      tagEffect += 4;
-    }
-    if ((dow === 0 || dow === 6 || rand() < 0.25) && hour >= 9 && hour <= 13) {
-      tags.push('well-rested');
-      tagEffect += 6;
-    }
-    if ((hour >= 14 && hour <= 15 && rand() < 0.55) || (hour === 13 && rand() < 0.3)) {
-      tags.push('post-meal');
-      tagEffect -= 5;
-    }
-    if (hour >= 21 && rand() < 0.6) {
-      tags.push('tired');
-      tagEffect -= 7;
-    }
-    if (hour >= 9 && hour <= 12 && rand() < 0.3) {
-      tags.push('focused');
-      tagEffect += 5;
-    }
-    if (dow === 5 && hour >= 15 && rand() < 0.35) {
-      tags.push('stressed');
-      tagEffect -= 4;
-    }
+    if (hour <= 11 && rand() < 0.58) { tags.push('caffeinated'); tagZ += 0.28; }
+    if ((dow === 0 || dow === 6 || rand() < 0.25) && hour >= 9 && hour <= 13) { tags.push('well-rested'); tagZ += 0.4; }
+    if ((hour >= 14 && hour <= 15 && rand() < 0.55) || (hour === 13 && rand() < 0.3)) { tags.push('post-meal'); tagZ -= 0.35; }
+    if (hour >= 21 && rand() < 0.6) { tags.push('tired'); tagZ -= 0.45; }
+    if (hour >= 9 && hour <= 12 && rand() < 0.3) { tags.push('focused'); tagZ += 0.35; }
+    if (dow === 5 && hour >= 15 && rand() < 0.35) { tags.push('stressed'); tagZ -= 0.3; }
 
-    const noise = (rand() - 0.5) * 14;
-    const score = Math.max(22, Math.min(99, Math.round(70 + hourEffect(hour, testId) + weekdayEffect(dow) + practiceDrift + tagEffect + noise)));
+    // True latent performance draw (higher = better)
+    const latentZ = hourZShift(hour, testId) + weekdayZShift(dow) + practiceZ + tagZ + randNormal(rand) * 0.62;
 
     let primaryMetric = 0;
     let primaryUnit = '';
     let metrics = {};
 
     if (testId === 'pvt') {
-      primaryMetric = Math.round(190 + (100 - score) * 2.8);
+      // Log-Normal: median ~245ms, log-SD ~0.12
+      primaryMetric = Math.round(Math.exp(Math.log(245) - latentZ * 0.12));
       primaryUnit = 'ms';
-      metrics = { medianRT: primaryMetric, meanRT: primaryMetric + 14, fastestRT: primaryMetric - 32, lapses: score < 55 ? 1 : 0, falseStarts: 0 };
+      metrics = { medianRT: primaryMetric, meanRT: primaryMetric + 14, fastestRT: Math.max(150, primaryMetric - 30), lapses: primaryMetric > 310 ? 1 : 0, falseStarts: 0 };
     } else if (testId === 'stroop') {
-      primaryMetric = Math.round(540 + (100 - score) * 7.5);
+      // Log-Normal: median ~680ms, log-SD ~0.14
+      primaryMetric = Math.round(Math.exp(Math.log(680) - latentZ * 0.14));
       primaryUnit = 'ms';
-      metrics = { accuracy: Math.min(100, Math.round(74 + score * 0.26)), incongruentRT: primaryMetric, congruentRT: primaryMetric - 110, interference: 110 };
+      metrics = { accuracy: Math.min(100, Math.max(68, Math.round(92 + latentZ * 4))), incongruentRT: primaryMetric, congruentRT: Math.round(primaryMetric * 0.84), interference: Math.round(primaryMetric * 0.16) };
     } else if (testId === 'spatial') {
-      primaryMetric = Math.max(3, Math.min(10, Math.round(2.6 + score / 15)));
+      // Normal: mean ~6.2 tiles, SD ~1.05
+      primaryMetric = Math.max(3, Math.min(10, Math.round(6.2 + latentZ * 1.05)));
       primaryUnit = 'tiles';
-      metrics = { maxSpan: primaryMetric, roundsCleared: primaryMetric - 2, accuracy: Math.min(100, Math.round(68 + score * 0.3)) };
+      metrics = { maxSpan: primaryMetric, roundsCleared: Math.max(1, primaryMetric - 2), accuracy: Math.min(100, Math.max(60, Math.round(86 + latentZ * 6))) };
     } else if (testId === 'nback') {
-      primaryMetric = Math.max(45, Math.min(100, Math.round(52 + score * 0.46)));
+      // Logit-Normal: center ~84% (logit = 1.658), latent SD ~0.68
+      const y = 1.658 + latentZ * 0.68;
+      primaryMetric = Math.round((1 / (1 + Math.exp(-y))) * 100);
       primaryUnit = '%';
-      metrics = { balancedAccuracy: primaryMetric, hits: 5, misses: 1, falseAlarms: score < 65 ? 2 : 1, medianRT: Math.round(680 + (100 - score) * 6) };
+      metrics = { balancedAccuracy: primaryMetric, hits: Math.max(2, Math.min(7, Math.round(5 + latentZ))), misses: 1, falseAlarms: latentZ < -0.5 ? 2 : 1, medianRT: Math.round(Math.exp(Math.log(780) - latentZ * 0.11)) };
     } else if (testId === 'trail') {
-      primaryMetric = Number((14 + (100 - score) * 0.42).toFixed(1));
+      // Log-Normal: center ~24.5s, log-SD ~0.18
+      primaryMetric = Number(Math.exp(Math.log(24.5) - latentZ * 0.18).toFixed(1));
       primaryUnit = 's';
-      metrics = { completionSec: primaryMetric, errors: score < 60 ? 1 : 0, avgTransitionMs: Math.round((primaryMetric * 1000) / 15) };
+      metrics = { completionSec: primaryMetric, errors: latentZ < -0.7 ? 1 : 0, avgTransitionMs: Math.round((primaryMetric * 1000) / 15) };
     }
 
     sessions.push({
@@ -604,7 +603,6 @@ export function generateSampleSessions() {
       localMinute: minute,
       dayOfWeek: dow,
       isWeekend: dow === 0 || dow === 6,
-      score,
       primaryMetric,
       primaryUnit,
       metrics,

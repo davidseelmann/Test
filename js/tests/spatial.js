@@ -1,5 +1,4 @@
 // Spatial Sequence (Corsi Block-Tapping Task) — Visuospatial Working Memory
-import { clampScore } from './catalog.js';
 import { playSpatialTile, playCorrect, playError, playComplete } from '../audio.js';
 
 const START_SPAN = 3;
@@ -136,18 +135,8 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
 
     const accuracy = totalTaps > 0 ? Math.round((correctTaps / totalTaps) * 100) : 0;
     const effectiveSpan = maxSpanAchieved || 0;
-    // Anchor score: span 0->15, 3->42, 5->65, 7->85, 9+->98+
-    let base = 15;
-    if (effectiveSpan >= 3) {
-      base = 42 + (effectiveSpan - 3) * 10.5;
-    } else if (effectiveSpan > 0) {
-      base = 15 + effectiveSpan * 8;
-    }
-    const accAdjust = ((accuracy - 75) / 25) * 4;
-    const score = clampScore(base + accAdjust, 10, 100);
 
     onComplete({
-      score,
       primaryMetric: effectiveSpan,
       primaryUnit: 'tiles',
       durationMs: performance.now() - startedAt,

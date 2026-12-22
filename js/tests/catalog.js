@@ -1,9 +1,5 @@
 // Minimal catalog of standalone cognitive tests.
 
-export function clampScore(value, min = 10, max = 100) {
-  if (!Number.isFinite(value)) return min;
-  return Math.max(min, Math.min(max, Math.round(value)));
-}
 
 export const CONTEXT_TAGS = [
   { id: 'well-rested', label: 'Rested' },
