@@ -1,6 +1,10 @@
 // Spatial Sequence (Corsi Block-Tapping Task) — Visuospatial Working Memory
-import { playSpatialTile, playCorrect, playError, playComplete } from '../audio.js?v=4';
-import { hapticTap, hapticSuccess, hapticError, hapticComplete } from '../haptics.js?v=4';
+// Upgraded with glossy 3D toy tiles, 110ms input buffering, golden bonus tiles,
+// escalating pentatonic marimba cues, combo/Fever bursts, and visibility pause.
+import { playSpatialTile, playCorrect } from '../audio.js?v=5';
+import { hapticSuccess } from '../haptics.js?v=5';
+import { JUICE_CONFIG } from '../config/juice-config.js?v=5';
+import { isHintSeen, markHintSeen } from '../engine/combo.js?v=5';
 
 const START_SPAN = 3;
 const MAX_SPAN = 12;
@@ -24,7 +28,8 @@ function generateSequence(totalTiles, length) {
   return seq;
 }
 
-export function runSpatialTest(container, { onProgress, onComplete }) {
+export function runSpatialTest(container, { onProgress, onComplete, juice = {} }) {
+  const { combo, vfx } = juice;
   const startedAt = performance.now();
   let span = START_SPAN;
   let maxSpanAchieved = 0;
@@ -34,9 +39,12 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
   let correctTaps = 0;
   let sequence = [];
   let userIndex = 0;
-  let phase = 'showing'; // showing | input | transition | done
+  let mysteryTileIdx = -1;
+  let phase = 'showing'; // showing | input | transition | paused | done
   let timers = [];
   let destroyed = false;
+  let bufferedTap = null; // { idx, x, y, at }
+  let showHint = !isHintSeen('spatial');
 
   container.innerHTML = `
     <div class="spatial-stage is-watch-phase" id="spatial-stage">
@@ -46,7 +54,12 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
           ${Array.from({ length: INITIAL_LIVES }, (_, i) => `<span class="life-dot" data-life="${i}"></span>`).join('')}
         </span>
       </div>
-      <div class="spatial-grid" id="spatial-grid" role="group" aria-label="Memory grid"></div>
+      <div class="spatial-grid-wrap">
+        <div class="spatial-grid" id="spatial-grid" role="group" aria-label="Memory grid"></div>
+        <div class="pause-overlay" id="spatial-pause" hidden>
+          <div class="pause-pill">Paused · Tap to resume</div>
+        </div>
+      </div>
       <div class="spatial-steps" id="spatial-steps" aria-hidden="true"></div>
       <p class="stroop-prompt" id="spatial-hint">Span <span class="mono" id="spatial-span-num">${span}</span></p>
     </div>
@@ -57,6 +70,7 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
   const gridEl = container.querySelector('#spatial-grid');
   const stepsEl = container.querySelector('#spatial-steps');
   const spanNumEl = container.querySelector('#spatial-span-num');
+  const pauseEl = container.querySelector('#spatial-pause');
   const lifeDots = [...container.querySelectorAll('.life-dot')];
 
   let tiles = [];
@@ -65,7 +79,7 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
   function schedule(fn, ms) {
     const id = setTimeout(() => {
       timers = timers.filter((t) => t !== id);
-      if (!destroyed) fn();
+      if (!destroyed && phase !== 'paused') fn();
     }, ms);
     timers.push(id);
     return id;
@@ -93,14 +107,15 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
     const count = size * size;
     gridEl.innerHTML = Array.from(
       { length: count },
-      (_, i) => `<button type="button" class="spatial-tile" data-idx="${i}" aria-label="Tile ${i + 1}" disabled></button>`
+      (_, i) => `<button type="button" class="spatial-tile" data-idx="${i}" aria-label="Tile ${i + 1}" aria-disabled="true"></button>`
     ).join('');
     tiles = [...gridEl.querySelectorAll('.spatial-tile')];
   }
 
   function setTilesEnabled(enabled) {
     for (const tile of tiles) {
-      tile.disabled = !enabled;
+      tile.setAttribute('aria-disabled', enabled ? 'false' : 'true');
+      tile.classList.toggle('is-ready', enabled);
     }
   }
 
@@ -110,7 +125,11 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
     renderGrid(size);
     renderSteps(span);
     sequence = generateSequence(size * size, span);
+    mysteryTileIdx = span >= 4 && Math.random() < JUICE_CONFIG.mystery.spawnChance
+      ? sequence[sequence.length - 1]
+      : -1;
     userIndex = 0;
+    bufferedTap = null;
     phase = 'showing';
     stageEl.className = 'spatial-stage is-watch-phase';
     spanNumEl.textContent = String(span);
@@ -119,24 +138,39 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
     setTilesEnabled(false);
 
     sequence.forEach((tileIdx, step) => {
-      const startDelay = 480 + step * (FLASH_MS + STEP_GAP_MS);
+      const startDelay = 460 + step * (FLASH_MS + STEP_GAP_MS);
       schedule(() => {
         const el = tiles[tileIdx];
         if (!el) return;
+        const isMysteryStep = tileIdx === mysteryTileIdx && step === sequence.length - 1;
         el.classList.add('is-lit');
+        if (isMysteryStep) el.classList.add('is-mystery');
         stepDots[step]?.classList.add('is-watch');
-        playSpatialTile(tileIdx);
+        playSpatialTile(step, combo?.feverActive);
+        const rect = el.getBoundingClientRect();
+        vfx?.spawnRing(rect.left + rect.width / 2, rect.top + rect.height / 2, isMysteryStep ? '#FFE066' : '#3B82F6', 64);
         schedule(() => el.classList.remove('is-lit'), FLASH_MS);
       }, startDelay);
     });
 
-    const totalShowMs = 480 + sequence.length * (FLASH_MS + STEP_GAP_MS) + 120;
+    const totalShowMs = 460 + sequence.length * (FLASH_MS + STEP_GAP_MS) + 120;
     schedule(() => {
       phase = 'input';
       stageEl.className = 'spatial-stage is-input-phase';
       stepDots.forEach((d) => d.classList.remove('is-watch'));
-      statusEl.textContent = 'Repeat';
+      statusEl.textContent = 'Your turn!';
       setTilesEnabled(true);
+      if (showHint) {
+        tiles[sequence[0]]?.classList.add('is-guide-pulse');
+      }
+      // Consume 110ms input buffer if player tapped just before input opened
+      if (bufferedTap && performance.now() - bufferedTap.at <= JUICE_CONFIG.controls.inputBufferMs) {
+        const bt = bufferedTap;
+        bufferedTap = null;
+        processTap(bt.idx, bt.x, bt.y);
+      } else {
+        bufferedTap = null;
+      }
     }, totalShowMs);
   }
 
@@ -145,8 +179,6 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
     phase = 'done';
     clearTimers();
     setTilesEnabled(false);
-    playComplete();
-    hapticComplete();
 
     const accuracy = totalTaps > 0 ? Math.round((correctTaps / totalTaps) * 100) : 0;
     const effectiveSpan = maxSpanAchieved || 0;
@@ -171,22 +203,34 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
     });
   }
 
-  function handlePointerDown(e) {
-    if (destroyed || phase !== 'input') return;
-    const tile = e.target.closest('.spatial-tile');
-    if (!tile || tile.disabled) return;
-    if (e.button !== undefined && e.button !== 0) return;
-    e.preventDefault();
-    const idx = Number(tile.dataset.idx);
-    totalTaps += 1;
+  function processTap(idx, clientX, clientY) {
+    const tile = tiles[idx];
+    if (!tile) return;
+    const rect = tile.getBoundingClientRect();
+    const x = Number.isFinite(clientX) ? clientX : rect.left + rect.width / 2;
+    const y = Number.isFinite(clientY) ? clientY : rect.top + rect.height / 2;
 
+    if (showHint) {
+      showHint = false;
+      markHintSeen('spatial');
+      tiles.forEach((t) => t.classList.remove('is-guide-pulse'));
+    }
+
+    totalTaps += 1;
     if (idx === sequence[userIndex]) {
       correctTaps += 1;
+      const isMystery = idx === mysteryTileIdx && userIndex === sequence.length - 1;
       tile.classList.add('is-correct');
       stepDots[userIndex]?.classList.add('is-hit');
-      playSpatialTile(idx);
-      hapticTap();
-      schedule(() => tile.classList.remove('is-correct'), 220);
+      playSpatialTile(userIndex, combo?.feverActive);
+      combo?.registerHit({
+        x,
+        y,
+        color: isMystery ? '#FFE066' : '#15B87B',
+        isMystery,
+        skipSound: true,
+      });
+      schedule(() => tile.classList.remove('is-correct'), 240);
       userIndex += 1;
 
       if (userIndex >= sequence.length) {
@@ -194,14 +238,19 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
         setTilesEnabled(false);
         maxSpanAchieved = Math.max(maxSpanAchieved, span);
         roundsCleared += 1;
-        statusEl.textContent = 'Nice';
-        schedule(() => { playCorrect(); hapticSuccess(); }, 100);
+        statusEl.textContent = 'Awesome!';
+        const gRect = gridEl.getBoundingClientRect();
+        vfx?.burstConfetti(gRect.left + gRect.width / 2, gRect.top + gRect.height / 2, 22);
+        schedule(() => {
+          playCorrect(span, combo?.feverActive);
+          hapticSuccess();
+        }, 90);
 
         if (span >= MAX_SPAN) {
-          schedule(finishTest, 750);
+          schedule(finishTest, 780);
         } else {
           span += 1;
-          schedule(startRound, 780);
+          schedule(startRound, 800);
         }
       }
     } else {
@@ -213,22 +262,55 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
       if (expectedTile) {
         schedule(() => expectedTile.classList.add('is-expected'), 140);
       }
-      playError();
-      hapticError();
+      combo?.registerMiss({ x, y, label: 'RETRY!' });
       lives -= 1;
       updateLives();
 
       if (lives <= 0) {
-        statusEl.textContent = 'Done';
-        schedule(finishTest, 820);
+        statusEl.textContent = 'Great try!';
+        schedule(finishTest, 840);
       } else {
-        statusEl.textContent = 'Retry';
-        schedule(startRound, 1050);
+        statusEl.textContent = 'One more!';
+        schedule(startRound, 1080);
       }
     }
   }
 
+  function handlePointerDown(e) {
+    if (destroyed) return;
+    const tile = e.target.closest('.spatial-tile');
+    if (!tile) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    const idx = Number(tile.dataset.idx);
+    if (phase === 'showing') {
+      // Buffer eager tap just before input opens
+      bufferedTap = { idx, x: e.clientX, y: e.clientY, at: performance.now() };
+      return;
+    }
+    if (phase !== 'input') return;
+    processTap(idx, e.clientX, e.clientY);
+  }
+
+  function handleVisibility() {
+    if (document.hidden && !destroyed && phase !== 'done') {
+      clearTimers();
+      phase = 'paused';
+      pauseEl.hidden = false;
+      combo?.setPaused(true);
+    }
+  }
+
+  pauseEl.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (phase !== 'paused' || destroyed) return;
+    pauseEl.hidden = true;
+    combo?.setPaused(false);
+    startRound();
+  });
+
   gridEl.addEventListener('pointerdown', handlePointerDown);
+  document.addEventListener('visibilitychange', handleVisibility);
   updateLives();
   startRound();
 
@@ -237,6 +319,7 @@ export function runSpatialTest(container, { onProgress, onComplete }) {
       destroyed = true;
       clearTimers();
       gridEl.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('visibilitychange', handleVisibility);
     },
   };
 }

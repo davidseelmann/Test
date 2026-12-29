@@ -1,10 +1,12 @@
-// Cadence — elevated mobile-first one-tap controller with native metrics & retroactive z-scores.
-import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS, formatPrimaryValue } from './tests/catalog.js?v=4';
-import { runPVTTest } from './tests/pvt.js?v=4';
-import { runStroopTest } from './tests/stroop.js?v=4';
-import { runSpatialTest } from './tests/spatial.js?v=4';
-import { runNBackTest } from './tests/nback.js?v=4';
-import { runTrailTest } from './tests/trail.js?v=4';
+// Cadence — Toybox Juice Edition controller.
+// 100% procedural visuals, Pip mascot, pooled VFX, pentatonic audio, Rainbow Fever,
+// gameplay-earned Wardrobe/Themes, and full preservation of scientific z-score analytics.
+import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS, formatPrimaryValue } from './tests/catalog.js?v=5';
+import { runPVTTest } from './tests/pvt.js?v=5';
+import { runStroopTest } from './tests/stroop.js?v=5';
+import { runSpatialTest } from './tests/spatial.js?v=5';
+import { runNBackTest } from './tests/nback.js?v=5';
+import { runTrailTest } from './tests/trail.js?v=5';
 import {
   loadSessions,
   hydrateFromIndexedDB,
@@ -20,18 +22,40 @@ import {
   importJSON,
   getStorageStatus,
   generateSampleSessions,
-} from './storage.js?v=4';
-import { fitExerciseDistributions, formatZ, formatZShort, zClass } from './stats.js?v=4';
-import { analyzeSessions, timeBlockForHour } from './analysis.js?v=4';
+} from './storage.js?v=5';
+import { fitExerciseDistributions, formatZ, formatZShort, zClass } from './stats.js?v=5';
+import { analyzeSessions, timeBlockForHour } from './analysis.js?v=5';
 import {
   renderCircadianChart,
   renderWeekdayChart,
   renderScheduleHeatmap,
   renderTrendChart,
   renderDistributionChart,
-} from './charts.js?v=4';
-import { setSoundEnabled } from './audio.js?v=4';
-import { setHapticsEnabled } from './haptics.js?v=4';
+} from './charts.js?v=5';
+import {
+  initAudio,
+  setSoundEnabled,
+  playButtonDown,
+  playButtonUp,
+  playBoing,
+  playStarReveal,
+  playComplete,
+  playUnlock,
+} from './audio.js?v=5';
+import { setHapticsEnabled, hapticButton, hapticStar, hapticComplete } from './haptics.js?v=5';
+import { THEME_LIST, COSMETICS_CATALOG, applyThemeTokens } from './config/theme-config.js?v=5';
+import { vfx } from './engine/vfx.js?v=5';
+import { MascotController } from './engine/mascot.js?v=5';
+import {
+  ComboSession,
+  loadProgression,
+  awardStars,
+  unlockItem,
+  equipTheme,
+  toggleAccessory,
+  hasAffordableUnlock,
+  computeRoundStars,
+} from './engine/combo.js?v=5';
 
 const TEST_RUNNERS = {
   pvt: runPVTTest,
@@ -42,27 +66,77 @@ const TEST_RUNNERS = {
 };
 
 const TEST_ICONS = {
-  pvt: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
-  stroop: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9.5" cy="9.5" r="5"/><circle cx="15" cy="14.5" r="5"/></svg>`,
-  spatial: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" fill="currentColor" fill-opacity="0.28"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" fill="currentColor" fill-opacity="0.28"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>`,
-  nback: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>`,
-  trail: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="17" r="2.5"/><circle cx="12" cy="7" r="2.5"/><circle cx="18" cy="15" r="2.5"/><line x1="7.3" y1="14.8" x2="10.7" y2="9.2"/><line x1="13.5" y1="9" x2="16.5" y2="13"/></svg>`,
-  analysis: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="20" x2="6" y2="13"/><line x1="12" y1="20" x2="12" y2="5"/><line x1="18" y1="20" x2="18" y2="9"/></svg>`,
+  pvt: `<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="var(--outline)" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 11 14 10 22 21 9.5 13 9.5 13 2"/></svg>`,
+  stroop: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="9.5" cy="10" r="5.5" fill="currentColor" stroke="var(--outline)" stroke-width="2"/><circle cx="15" cy="14.5" r="5.5" fill="#FFB800" stroke="var(--outline)" stroke-width="2"/><ellipse cx="7.5" cy="8" rx="2" ry="1" fill="#FFF" opacity="0.7" transform="rotate(-30 7.5 8)"/></svg>`,
+  spatial: `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2.2" fill="#FFF" stroke="var(--outline)" stroke-width="2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2.2" fill="currentColor" stroke="var(--outline)" stroke-width="2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2.2" fill="currentColor" stroke="var(--outline)" stroke-width="2"/><rect x="13" y="13" width="7.5" height="7.5" rx="2.2" fill="#FFF" stroke="var(--outline)" stroke-width="2"/></svg>`,
+  nback: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5"/><polyline points="3.5 3.5 3.5 8.5 8.5 8.5"/><circle cx="12" cy="12" r="2.6" fill="#FFB800" stroke="var(--outline)" stroke-width="1.5"/></svg>`,
+  trail: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><line x1="6.5" y1="16.5" x2="12" y2="7" stroke="var(--outline)" stroke-width="2.6" stroke-linecap="round"/><line x1="12" y1="7" x2="18" y2="15" stroke="var(--outline)" stroke-width="2.6" stroke-linecap="round"/><circle cx="6.5" cy="16.5" r="3.4" fill="#15B87B" stroke="var(--outline)" stroke-width="1.8"/><circle cx="12" cy="7" r="3.4" fill="#FFB800" stroke="var(--outline)" stroke-width="1.8"/><circle cx="18" cy="15" r="3.4" fill="#FF5C6C" stroke="var(--outline)" stroke-width="1.8"/></svg>`,
+  analysis: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="12" width="4" height="8" rx="1.5" fill="#FFF" stroke="var(--outline)" stroke-width="1.6"/><rect x="10" y="5" width="4" height="15" rx="1.5" fill="#FFB800" stroke="var(--outline)" stroke-width="1.6"/><rect x="16" y="9" width="4" height="11" rx="1.5" fill="#FFF" stroke="var(--outline)" stroke-width="1.6"/></svg>`,
 };
 
 const appRoot = document.getElementById('app-root');
 const soundToggle = document.getElementById('sound-toggle');
+const hapticsToggle = document.getElementById('haptics-toggle');
+const starBankBtn = document.getElementById('star-bank-btn');
+const starBankCount = document.getElementById('star-bank-count');
 const toastRegion = document.getElementById('toast-region');
 
 const state = {
   sessions: [],
-  prefs: { soundEnabled: true },
+  prefs: { soundEnabled: true, hapticsEnabled: true },
+  prog: loadProgression(),
   activeTestHandle: null,
+  activeCombo: null,
+  activeMascots: [],
+  activeTimers: [],
   samplePreview: false,
   analysisFilterTest: 'all',
   analysisRangeDays: 0,
   circadianMode: 'blocks',
+  wardrobeTab: 'worlds',
 };
+
+function clearViewResources() {
+  document.body.classList.remove('is-playing', 'is-fever');
+  vfx.setFeverMode(false);
+  vfx.setShakeTarget(null);
+  for (const id of state.activeTimers) clearTimeout(id);
+  state.activeTimers = [];
+  if (state.activeCombo) {
+    state.activeCombo.destroy();
+    state.activeCombo = null;
+  }
+  for (const m of state.activeMascots) {
+    try { m.destroy(); } catch { /* ignore */ }
+  }
+  state.activeMascots = [];
+  if (state.activeTestHandle) {
+    try { state.activeTestHandle.destroy(); } catch { /* ignore */ }
+    state.activeTestHandle = null;
+  }
+  const tip = document.getElementById('chart-tooltip');
+  if (tip) tip.hidden = true;
+}
+
+function addViewTimer(fn, ms) {
+  const id = setTimeout(() => {
+    state.activeTimers = state.activeTimers.filter((t) => t !== id);
+    fn();
+  }, ms);
+  state.activeTimers.push(id);
+  return id;
+}
+
+function syncThemeAndHeader() {
+  state.prog = loadProgression();
+  const theme = applyThemeTokens(state.prog.equippedTheme);
+  vfx.setTheme(theme);
+  vfx.setRainbowTrail(state.prog.equippedAccessories.includes('rainbow_trail'));
+  if (starBankCount) starBankCount.textContent = String(state.prog.starsBalance);
+  const canBuy = hasAffordableUnlock(state.prog);
+  starBankBtn?.classList.toggle('has-unlock', canBuy);
+  document.getElementById('nav-wardrobe')?.classList.toggle('has-unlock', canBuy);
+}
 
 function showToast(message) {
   const el = document.createElement('div');
@@ -83,18 +157,6 @@ function updateNav(active) {
     if (isActive) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   });
-}
-
-function cleanupActiveTest() {
-  document.body.classList.remove('is-playing');
-  if (state.activeTestHandle) {
-    try {
-      state.activeTestHandle.destroy();
-    } catch { /* ignore */ }
-    state.activeTestHandle = null;
-  }
-  const tip = document.getElementById('chart-tooltip');
-  if (tip) tip.hidden = true;
 }
 
 function formatDateTime(ts) {
@@ -130,19 +192,26 @@ function buildSparklineSvg(runs, accent) {
   const ly = yAt(last).toFixed(1);
   return `
     <svg class="tile-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true">
-      <line x1="1" y1="${h / 2}" x2="${w - 1}" y2="${h / 2}" stroke="#E4DFD5" stroke-width="1" stroke-dasharray="2 2"/>
-      <path d="${d}" fill="none" stroke="${accent}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
-      <circle cx="${lx}" cy="${ly}" r="2.2" fill="${last >= 0 ? '#177252' : '#B64B35'}"/>
+      <line x1="1" y1="${h / 2}" x2="${w - 1}" y2="${h / 2}" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="2 2"/>
+      <path d="${d}" fill="none" stroke="${accent}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="${lx}" cy="${ly}" r="2.6" fill="${last >= 0 ? 'var(--color-emerald)' : 'var(--color-terracotta)'}" stroke="var(--outline)" stroke-width="1"/>
     </svg>
   `;
 }
 
+function renderStarsInline(count, total = 3) {
+  return Array.from({ length: total }, (_, i) =>
+    `<span class="mini-star ${i < count ? 'is-earned' : ''}" aria-hidden="true">★</span>`
+  ).join('');
+}
+
 // ==========================================================================
-// 1. One-Tap Launcher View (#tests)
+// 1. Toybox Launcher View (#tests) — 3-Second Rule Onboarding
 // ==========================================================================
 
 function renderCatalogView() {
-  cleanupActiveTest();
+  clearViewResources();
+  syncThemeAndHeader();
   updateNav('tests');
   appRoot.classList.remove('is-analysis');
 
@@ -156,9 +225,17 @@ function renderCatalogView() {
     ? `Peak ${quickStats.peakBlock.label}`
     : `${total} ${total === 1 ? 'run' : 'runs'}`;
 
+  // Recommend least-recently-played or quick Reaction game for the giant PLAY button
+  const nextGameId = TEST_CATALOG.reduce((best, t) => {
+    const count = enriched.filter((s) => s.testId === t.id).length;
+    if (!best || count < best.count) return { id: t.id, count };
+    return best;
+  }, null)?.id || 'pvt';
+
   const tilesHtml = TEST_CATALOG.map((test) => {
     const runs = enriched.filter((s) => s.testId === test.id);
     const latest = runs.length ? runs[runs.length - 1] : null;
+    const bestStars = state.prog.bestStarsByTest[test.id] || 0;
     let sub = test.hint;
     if (latest) {
       const metricStr = formatPrimaryValue(test.id, latest.primaryMetric);
@@ -167,14 +244,14 @@ function renderCatalogView() {
     const spark = buildSparklineSvg(runs, test.accent);
 
     return `
-      <button type="button" class="launcher-tile" id="card-${test.id}" data-launch="${test.id}">
+      <button type="button" class="launcher-tile toy-btn" id="card-${test.id}" data-launch="${test.id}" style="--tile-accent:${test.accent};--tile-soft:${test.accentSoft}">
         <div class="tile-top">
           <span class="tile-icon" style="background:${test.accentSoft};color:${test.accent}">
             ${TEST_ICONS[test.id]}
           </span>
           <div class="tile-top-right">
             <span class="tile-badge">${test.durationLabel}</span>
-            ${spark}
+            ${bestStars > 0 ? `<span class="tile-stars" aria-label="${bestStars} stars">${renderStarsInline(bestStars)}</span>` : spark}
           </div>
         </div>
         <div class="tile-body">
@@ -187,14 +264,22 @@ function renderCatalogView() {
 
   appRoot.innerHTML = `
     <section class="launcher-view view-enter">
-      <div class="launcher-status">
-        <span class="mono">${dayStr} ${timeStr}</span>
-        <span class="launcher-peak">${statusRight}</span>
+      <div class="toybox-hero">
+        <button type="button" class="hero-mascot-btn" id="hero-mascot-btn" aria-label="Tap Pip">
+          <canvas id="hero-mascot-canvas" class="hero-mascot-canvas" data-size="116"></canvas>
+        </button>
+        <div class="hero-copy">
+          <div class="hero-meta mono">${dayStr} ${timeStr} · ${statusRight}</div>
+          <h1 class="hero-title">Ready to Play?</h1>
+          <button type="button" class="btn-play-giant toy-btn" id="hero-play-btn" data-launch="${nextGameId}">
+            <span>PLAY!</span>
+          </button>
+        </div>
       </div>
 
-      <div class="launcher-grid" role="group" aria-label="Games and analysis">
+      <div class="launcher-grid" role="group" aria-label="Games and stats">
         ${tilesHtml}
-        <a href="#analysis" class="launcher-tile is-analysis-tile" id="card-analysis">
+        <a href="#analysis" class="launcher-tile is-analysis-tile toy-btn" id="card-analysis">
           <div class="tile-top">
             <span class="tile-icon is-sage">
               ${TEST_ICONS.analysis}
@@ -202,13 +287,32 @@ function renderCatalogView() {
             <span class="tile-badge">${total}</span>
           </div>
           <div class="tile-body">
-            <span class="tile-title">Analysis</span>
+            <span class="tile-title">Stats</span>
             <span class="tile-sub">${total > 0 ? 'z-scores & peak' : 'View charts'}</span>
           </div>
         </a>
       </div>
     </section>
   `;
+
+  const heroCanvas = appRoot.querySelector('#hero-mascot-canvas');
+  const heroMascot = new MascotController(heroCanvas, {
+    themeId: state.prog.equippedTheme,
+    accessories: state.prog.equippedAccessories,
+    mood: 'idle',
+  });
+  state.activeMascots.push(heroMascot);
+
+  appRoot.querySelector('#hero-mascot-btn')?.addEventListener('click', (e) => {
+    const rect = heroCanvas.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    heroMascot.celebrate();
+    playBoing();
+    hapticButton();
+    vfx.burstStars(cx, cy, 12, '#FFB800');
+    vfx.spawnPopup(cx, cy - 30, 'BOING!', '#FFB800', 1.05);
+  });
 
   appRoot.querySelectorAll('[data-launch]').forEach((tile) => {
     tile.addEventListener('click', () => {
@@ -218,11 +322,148 @@ function renderCatalogView() {
 }
 
 // ==========================================================================
-// 2. Direct One-Tap Test Runner (#test/<id>)
+// 2. Toybox Wardrobe & Worlds (#wardrobe)
+// ==========================================================================
+
+function renderWardrobeView() {
+  clearViewResources();
+  syncThemeAndHeader();
+  updateNav('wardrobe');
+  appRoot.classList.remove('is-analysis');
+
+  const prog = state.prog;
+  const worldsHtml = THEME_LIST.map((t) => {
+    const unlocked = prog.unlockedIds.includes(t.id);
+    const equipped = prog.equippedTheme === t.id;
+    const canBuy = !unlocked && prog.starsBalance >= t.cost;
+    const swatches = t.swatch.map((c) => `<span class="world-swatch-dot" style="background:${c}"></span>`).join('');
+    let actionLabel = `★ ${t.cost}`;
+    let btnClass = 'toy-chip-btn';
+    if (equipped) { actionLabel = 'ON ✓'; btnClass += ' is-equipped'; }
+    else if (unlocked) { actionLabel = 'USE'; btnClass += ' is-unlocked'; }
+    else if (canBuy) { actionLabel = `GET ★ ${t.cost}`; btnClass += ' is-buyable'; }
+    else { btnClass += ' is-locked'; }
+
+    return `
+      <button type="button" class="wardrobe-card toy-btn ${equipped ? 'is-active' : ''}" data-item-kind="theme" data-item-id="${t.id}">
+        <div class="world-swatches">${swatches}</div>
+        <div class="wardrobe-card-name">${t.name}</div>
+        <div class="wardrobe-card-sub">${t.tagline}</div>
+        <span class="${btnClass}">${actionLabel}</span>
+      </button>
+    `;
+  }).join('');
+
+  const toysHtml = COSMETICS_CATALOG.map((c) => {
+    const unlocked = prog.unlockedIds.includes(c.id);
+    const equipped = prog.equippedAccessories.includes(c.id);
+    const canBuy = !unlocked && prog.starsBalance >= c.cost;
+    let actionLabel = `★ ${c.cost}`;
+    let btnClass = 'toy-chip-btn';
+    if (equipped) { actionLabel = 'ON ✓'; btnClass += ' is-equipped'; }
+    else if (unlocked) { actionLabel = 'WEAR'; btnClass += ' is-unlocked'; }
+    else if (canBuy) { actionLabel = `GET ★ ${c.cost}`; btnClass += ' is-buyable'; }
+    else { btnClass += ' is-locked'; }
+
+    const glyph = c.id === 'crown' ? '♛' : (c.id === 'shades' ? '★' : (c.id === 'rainbow_trail' ? '≈' : '✧'));
+    return `
+      <button type="button" class="wardrobe-card toy-btn ${equipped ? 'is-active' : ''}" data-item-kind="cosmetic" data-item-id="${c.id}">
+        <span class="cosmetic-badge" style="background:${c.accent}">${glyph}</span>
+        <div class="wardrobe-card-name">${c.name}</div>
+        <div class="wardrobe-card-sub">${c.tagline}</div>
+        <span class="${btnClass}">${actionLabel}</span>
+      </button>
+    `;
+  }).join('');
+
+  appRoot.innerHTML = `
+    <section class="wardrobe-view view-enter">
+      <div class="wardrobe-hero">
+        <canvas id="wardrobe-mascot-canvas" class="wardrobe-mascot-canvas" data-size="132"></canvas>
+        <div class="wardrobe-hero-info">
+          <h1>Toybox</h1>
+          <div class="wardrobe-balance">
+            <span class="star-glyph">★</span>
+            <span class="mono">${prog.starsBalance}</span>
+            <span class="wardrobe-earned">(${prog.totalStarsEarned} total)</span>
+          </div>
+          <p class="wardrobe-hint">Play games to earn stars!</p>
+        </div>
+      </div>
+
+      <div class="wardrobe-tabs" role="tablist">
+        <button type="button" class="wardrobe-tab ${state.wardrobeTab === 'worlds' ? 'is-active' : ''}" data-wtab="worlds" role="tab">Worlds</button>
+        <button type="button" class="wardrobe-tab ${state.wardrobeTab === 'toys' ? 'is-active' : ''}" data-wtab="toys" role="tab">Toys</button>
+      </div>
+
+      <div class="wardrobe-grid">
+        ${state.wardrobeTab === 'worlds' ? worldsHtml : toysHtml}
+      </div>
+    </section>
+  `;
+
+  const wCanvas = appRoot.querySelector('#wardrobe-mascot-canvas');
+  const wMascot = new MascotController(wCanvas, {
+    themeId: prog.equippedTheme,
+    accessories: prog.equippedAccessories,
+    mood: 'happy',
+  });
+  state.activeMascots.push(wMascot);
+
+  appRoot.querySelectorAll('[data-wtab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      state.wardrobeTab = tab.dataset.wtab;
+      renderWardrobeView();
+    });
+  });
+
+  appRoot.querySelectorAll('[data-item-id]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const id = card.dataset.itemId;
+      const kind = card.dataset.itemKind;
+      const rect = card.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+
+      if (!state.prog.unlockedIds.includes(id)) {
+        const res = unlockItem(id);
+        if (res.ok) {
+          playUnlock();
+          hapticComplete();
+          vfx.confettiCannon();
+          vfx.spawnPopup(cx, cy - 18, 'UNLOCKED!', '#FFE066', 1.25);
+          showToast(`Unlocked ${res.item.name}!`);
+          syncThemeAndHeader();
+          renderWardrobeView();
+        } else {
+          playBoing();
+          showToast('Play more to earn stars!');
+        }
+        return;
+      }
+
+      if (kind === 'theme') {
+        equipTheme(id);
+        playBoing();
+        vfx.burstStars(cx, cy, 12, '#FFB800');
+      } else {
+        toggleAccessory(id);
+        playBoing();
+        vfx.burstStars(cx, cy, 10, '#9B5DE5');
+      }
+      syncThemeAndHeader();
+      renderWardrobeView();
+    });
+  });
+}
+
+// ==========================================================================
+// 3. Direct One-Tap Test Runner (#test/<id>) + Combo HUD + Joyful Celebration
 // ==========================================================================
 
 function renderTestView(testId) {
-  cleanupActiveTest();
+  clearViewResources();
+  syncThemeAndHeader();
   const test = TEST_MAP[testId];
   if (!test || !TEST_RUNNERS[testId]) {
     window.location.hash = '#tests';
@@ -234,8 +475,8 @@ function renderTestView(testId) {
   appRoot.innerHTML = `
     <section class="stage-shell view-enter">
       <div class="stage-topbar">
-        <a href="#tests" class="back-link" id="stage-back-link" aria-label="Back">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <a href="#tests" class="back-link toy-btn-ghost" id="stage-back-link" aria-label="Back">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6" />
           </svg>
           <span>${test.name}</span>
@@ -243,13 +484,27 @@ function renderTestView(testId) {
         <div class="stage-topbar-right">
           <span class="stage-progress-text" id="stage-progress-text">${test.durationLabel}</span>
           <button type="button" class="restart-btn" id="stage-restart-btn" aria-label="Restart" title="Restart">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
               <polyline points="3 3 3 8 8 8" />
             </svg>
           </button>
         </div>
       </div>
+
+      <div class="combo-hud" id="combo-hud">
+        <canvas class="combo-mini-pip" id="combo-mini-pip" data-size="40"></canvas>
+        <div class="combo-bar-wrap">
+          <div class="combo-bar-track">
+            <div class="combo-bar-fill" id="combo-bar-fill"></div>
+          </div>
+          <div class="combo-bar-labels">
+            <span class="combo-pill" id="combo-pill">READY</span>
+            <span class="combo-stars mono" id="combo-stars">+0 ★</span>
+          </div>
+        </div>
+      </div>
+
       <div class="stage-card" id="stage-card"></div>
     </section>
   `;
@@ -257,20 +512,79 @@ function renderTestView(testId) {
   const stageCard = appRoot.querySelector('#stage-card');
   const progressText = appRoot.querySelector('#stage-progress-text');
   const restartBtn = appRoot.querySelector('#stage-restart-btn');
+  const comboHud = appRoot.querySelector('#combo-hud');
+  const comboFill = appRoot.querySelector('#combo-bar-fill');
+  const comboPill = appRoot.querySelector('#combo-pill');
+  const comboStars = appRoot.querySelector('#combo-stars');
+  const miniPipCanvas = appRoot.querySelector('#combo-mini-pip');
+
+  const miniPip = new MascotController(miniPipCanvas, {
+    themeId: state.prog.equippedTheme,
+    accessories: state.prog.equippedAccessories,
+    mood: 'idle',
+  });
+  state.activeMascots.push(miniPip);
 
   function startRun() {
-    cleanupActiveTest();
+    if (state.activeCombo) state.activeCombo.destroy();
+    if (state.activeTestHandle) {
+      try { state.activeTestHandle.destroy(); } catch { /* ignore */ }
+      state.activeTestHandle = null;
+    }
+    for (const id of state.activeTimers) clearTimeout(id);
+    state.activeTimers = [];
+
     document.body.classList.add('is-playing');
+    vfx.setShakeTarget(stageCard);
+    comboHud.hidden = false;
     restartBtn.hidden = false;
     progressText.textContent = '';
+
+    const combo = new ComboSession({
+      vfx,
+      mascot: miniPip,
+      onUpdate: ({ streak, charge, feverActive, multiplier, liveBonusStars }) => {
+        if (comboFill) comboFill.style.width = `${Math.round(charge * 100)}%`;
+        comboHud?.classList.toggle('is-fever', feverActive);
+        if (comboPill) {
+          comboPill.textContent = feverActive
+            ? `FEVER x${multiplier}!`
+            : (streak >= 2 ? `STREAK x${streak}` : 'COMBO');
+        }
+        if (comboStars) comboStars.textContent = `+${liveBonusStars} ★`;
+      },
+    });
+    state.activeCombo = combo;
+
     const runner = TEST_RUNNERS[testId];
     state.activeTestHandle = runner(stageCard, {
+      juice: {
+        combo,
+        vfx,
+        themeId: state.prog.equippedTheme,
+        accessories: state.prog.equippedAccessories,
+      },
       onProgress: (text) => {
         if (progressText) progressText.textContent = text;
       },
       onComplete: (result) => {
-        cleanupActiveTest();
+        const comboStats = combo.getStats();
+        combo.destroy();
+        state.activeCombo = null;
+        if (state.activeTestHandle) {
+          try { state.activeTestHandle.destroy(); } catch { /* ignore */ }
+          state.activeTestHandle = null;
+        }
+        document.body.classList.remove('is-playing');
+        vfx.setShakeTarget(null);
+        comboHud.hidden = true;
         restartBtn.hidden = true;
+
+        const prevSessions = state.sessions;
+        const reward = computeRoundStars(testId, result.primaryMetric, result.metrics, prevSessions, comboStats);
+        state.prog = awardStars(reward.totalEarned, testId, reward.stars);
+        syncThemeAndHeader();
+
         const record = createSessionRecord({
           testId,
           primaryMetric: result.primaryMetric,
@@ -283,17 +597,26 @@ function renderTestView(testId) {
         const { distributions, enriched } = fitExerciseDistributions(state.sessions);
         const savedEnriched = enriched.find((s) => s.id === record.id) || record;
         const dist = distributions[testId];
-        showResult(savedEnriched, result.summaryItems, dist);
+        showResult(savedEnriched, result.summaryItems, dist, reward);
       },
     });
   }
 
-  function showResult(record, summaryItems, dist) {
+  function showResult(record, summaryItems, dist, reward) {
     progressText.textContent = 'Saved';
+    playComplete(reward.isNewBest);
+    hapticComplete();
+
+    if (reward.isNewBest) {
+      vfx.confettiCannon();
+    } else {
+      vfx.burstConfetti(window.innerWidth / 2, window.innerHeight * 0.35, 24);
+    }
+
     const hasZ = Number.isFinite(record.z);
     const deltaHtml = hasZ
       ? `<span class="result-delta ${zClass(record.z)}">${formatZ(record.z)}</span>`
-      : `<span class="result-delta is-flat">1st run</span>`;
+      : `<span class="result-delta is-flat">1st run!</span>`;
 
     const gaugeHtml = hasZ ? (() => {
       const clamped = Math.max(-2, Math.min(2, record.z));
@@ -328,10 +651,23 @@ function renderTestView(testId) {
       <button type="button" class="tag-pill" data-tag="${t.id}" aria-pressed="false">${t.label}</button>
     `).join('');
 
+    const canUnlockNow = hasAffordableUnlock(state.prog);
+    const unlockCtaHtml = canUnlockNow
+      ? `<a href="#wardrobe" class="btn-unlock-cta toy-btn">★ New Toy Ready! Open Toybox</a>`
+      : '';
+
     stageCard.innerHTML = `
       <div class="result-view">
         <div class="result-hero">
-          <div class="result-score-num">${formatPrimaryValue(record.testId, record.primaryMetric)}</div>
+          ${reward.isNewBest ? '<div class="new-best-ribbon">NEW BEST!</div>' : ''}
+          <canvas id="result-mascot-canvas" class="result-mascot-canvas" data-size="96"></canvas>
+          <div class="result-stars-row" id="result-stars-row" aria-label="${reward.stars} of 3 stars">
+            <span class="big-star" data-star="0">★</span>
+            <span class="big-star is-center" data-star="1">★</span>
+            <span class="big-star" data-star="2">★</span>
+          </div>
+          <div class="result-earned-pill mono">+${reward.totalEarned} ★ Earned!</div>
+          <div class="result-score-num" id="result-score-num">${formatPrimaryValue(record.testId, 0)}</div>
           <div class="result-meta-row">
             ${deltaHtml}
             <span class="result-timestamp">${timeBlockForHour(record.localHour).label}</span>
@@ -339,6 +675,8 @@ function renderTestView(testId) {
           ${gaugeHtml}
           <div class="result-dist-line mono">${distLine}</div>
         </div>
+
+        ${unlockCtaHtml}
 
         <div class="result-metrics-grid">
           ${metricsHtml}
@@ -351,12 +689,51 @@ function renderTestView(testId) {
         </div>
 
         <div class="result-actions">
-          <button type="button" class="btn btn-primary" id="result-again-btn">Again</button>
-          <a href="#tests" class="btn btn-secondary" id="result-home-btn">Home</a>
-          <a href="#analysis" class="btn btn-ghost" id="result-analysis-btn">Analysis</a>
+          <button type="button" class="btn btn-primary toy-btn" id="result-again-btn">PLAY AGAIN</button>
+          <a href="#tests" class="btn btn-secondary toy-btn" id="result-home-btn">Home</a>
+          <a href="#analysis" class="btn btn-ghost" id="result-analysis-btn">Stats</a>
         </div>
       </div>
     `;
+
+    // Celebrating Pip
+    const rCanvas = stageCard.querySelector('#result-mascot-canvas');
+    const rMascot = new MascotController(rCanvas, {
+      themeId: state.prog.equippedTheme,
+      accessories: state.prog.equippedAccessories,
+      mood: 'happy',
+    });
+    rMascot.celebrate();
+    state.activeMascots.push(rMascot);
+
+    // Sequential 1-2-3 bouncing star reveal with rising chimes & sparkles
+    const starEls = [...stageCard.querySelectorAll('.big-star')];
+    for (let i = 0; i < reward.stars; i += 1) {
+      addViewTimer(() => {
+        const el = starEls[i];
+        if (!el) return;
+        el.classList.add('is-lit');
+        playStarReveal(i);
+        hapticStar();
+        const r = el.getBoundingClientRect();
+        vfx.burstStars(r.left + r.width / 2, r.top + r.height / 2, 10, '#FFB800');
+      }, 180 + i * 260);
+    }
+
+    // Fast rolling score counter
+    const scoreEl = stageCard.querySelector('#result-score-num');
+    const targetVal = Number(record.primaryMetric) || 0;
+    const rollStart = performance.now();
+    const rollDur = 520;
+    function tickScore(now) {
+      if (!scoreEl || !scoreEl.isConnected) return;
+      const t = Math.min(1, (now - rollStart) / rollDur);
+      const ease = 1 - Math.pow(1 - t, 3);
+      scoreEl.textContent = formatPrimaryValue(record.testId, targetVal * ease);
+      if (t < 1) requestAnimationFrame(tickScore);
+      else scoreEl.textContent = formatPrimaryValue(record.testId, targetVal);
+    }
+    requestAnimationFrame(tickScore);
 
     const selectedTags = new Set();
     stageCard.querySelectorAll('.tag-pill').forEach((btn) => {
@@ -383,11 +760,12 @@ function renderTestView(testId) {
 }
 
 // ==========================================================================
-// 3. Streamlined Analysis View (#analysis)
+// 4. Streamlined Analysis View (#analysis) — 100% Preserved z-score Analytics
 // ==========================================================================
 
 function renderAnalysisView() {
-  cleanupActiveTest();
+  clearViewResources();
+  syncThemeAndHeader();
   updateNav('analysis');
   appRoot.classList.add('is-analysis');
 
@@ -422,8 +800,8 @@ function renderAnalysisView() {
       <div class="empty-state">
         <h2>No runs yet</h2>
         <div class="empty-actions">
-          <a href="#tests" class="btn btn-primary">Play</a>
-          <button type="button" class="btn btn-secondary" id="empty-sample-btn">Sample</button>
+          <a href="#tests" class="btn btn-primary toy-btn">Play</a>
+          <button type="button" class="btn btn-secondary toy-btn" id="empty-sample-btn">Sample</button>
         </div>
       </div>
     `;
@@ -509,17 +887,17 @@ function renderAnalysisView() {
           <td class="mono" style="white-space:nowrap;font-size:0.78rem;">${formatDateTime(s.timestamp)}</td>
           <td>
             <span style="display:inline-flex;align-items:center;gap:6px;">
-              <span class="domain-dot" style="background:${test?.accent || '#255345'}"></span>
+              <span class="domain-dot" style="background:${test?.accent || '#15B87B'}"></span>
               ${test?.shortName || s.testId}
             </span>
           </td>
-          <td class="mono" style="font-weight:600;">${formatPrimaryValue(s.testId, s.primaryMetric)}</td>
+          <td class="mono" style="font-weight:700;">${formatPrimaryValue(s.testId, s.primaryMetric)}</td>
           <td class="mono z-cell ${zCellClass}">${Number.isFinite(s.z) ? formatZ(s.z) : '—'}</td>
           <td><div class="table-tags">${tags || ''}</div></td>
           <td style="text-align:right;">
             ${state.samplePreview ? '' : `
               <button type="button" class="row-delete-btn" data-delete-id="${s.id}" aria-label="Delete" title="Delete">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="3 6 5 6 21 6" />
                   <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
                 </svg>
@@ -644,8 +1022,8 @@ function renderAnalysisView() {
   appRoot.innerHTML = `
     <section class="view-enter">
       <div class="analysis-header">
-        <h1>Analysis</h1>
-        <button type="button" class="btn ${state.samplePreview ? 'btn-primary' : 'btn-secondary'} btn-sm" id="sample-toggle-btn">
+        <h1>Stats</h1>
+        <button type="button" class="btn ${state.samplePreview ? 'btn-primary' : 'btn-secondary'} btn-sm toy-btn" id="sample-toggle-btn">
           ${state.samplePreview ? 'Sample on' : 'Sample'}
         </button>
       </div>
@@ -740,10 +1118,7 @@ function renderAnalysisView() {
   });
 
   appRoot.querySelector('#export-json-btn')?.addEventListener('click', () => {
-    if (state.sessions.length === 0) {
-      showToast('Nothing to export');
-      return;
-    }
+    if (state.sessions.length === 0) { showToast('Nothing to export'); return; }
     const { enriched } = fitExerciseDistributions(state.sessions);
     const stamp = new Date().toISOString().slice(0, 10);
     downloadFile(`cadence-${stamp}.json`, exportJSON(enriched), 'application/json');
@@ -751,10 +1126,7 @@ function renderAnalysisView() {
   });
 
   appRoot.querySelector('#export-csv-btn')?.addEventListener('click', () => {
-    if (state.sessions.length === 0) {
-      showToast('Nothing to export');
-      return;
-    }
+    if (state.sessions.length === 0) { showToast('Nothing to export'); return; }
     const { enriched } = fitExerciseDistributions(state.sessions);
     const stamp = new Date().toISOString().slice(0, 10);
     downloadFile(`cadence-${stamp}.csv`, exportCSV(enriched), 'text/csv');
@@ -778,10 +1150,7 @@ function renderAnalysisView() {
   });
 
   appRoot.querySelector('#clear-data-btn')?.addEventListener('click', () => {
-    if (state.sessions.length === 0) {
-      showToast('Already empty');
-      return;
-    }
+    if (state.sessions.length === 0) { showToast('Already empty'); return; }
     if (window.confirm(`Clear ${state.sessions.length} saved runs?`)) {
       state.sessions = clearAllSessions();
       state.samplePreview = false;
@@ -802,6 +1171,11 @@ function route() {
     window.scrollTo({ top: 0, behavior: 'auto' });
     return;
   }
+  if (hash === '#wardrobe') {
+    renderWardrobeView();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    return;
+  }
   if (hash.startsWith('#test/')) {
     const testId = hash.slice('#test/'.length).split('?')[0];
     renderTestView(testId);
@@ -812,25 +1186,77 @@ function route() {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
-function initSoundToggle() {
-  const apply = (on) => {
+function initToggles() {
+  const applySound = (on) => {
     setSoundEnabled(on);
-    setHapticsEnabled(on);
-    soundToggle.setAttribute('aria-pressed', String(on));
+    soundToggle?.setAttribute('aria-pressed', String(on));
   };
-  apply(state.prefs.soundEnabled);
-  soundToggle.addEventListener('click', () => {
-    state.prefs.soundEnabled = !state.prefs.soundEnabled;
-    apply(state.prefs.soundEnabled);
+  const applyHaptics = (on) => {
+    setHapticsEnabled(on);
+    hapticsToggle?.setAttribute('aria-pressed', String(on));
+  };
+  applySound(state.prefs.soundEnabled !== false);
+  applyHaptics(state.prefs.hapticsEnabled !== false);
+
+  soundToggle?.addEventListener('click', () => {
+    state.prefs.soundEnabled = !(state.prefs.soundEnabled !== false);
+    applySound(state.prefs.soundEnabled);
     savePrefs(state.prefs);
     showToast(state.prefs.soundEnabled ? 'Sound on' : 'Muted');
   });
+
+  hapticsToggle?.addEventListener('click', () => {
+    state.prefs.hapticsEnabled = !(state.prefs.hapticsEnabled !== false);
+    applyHaptics(state.prefs.hapticsEnabled);
+    savePrefs(state.prefs);
+    showToast(state.prefs.hapticsEnabled ? 'Vibrate on' : 'Vibrate off');
+  });
+}
+
+function initGlobalJuiceInteractions() {
+  // Pointer tracking for parallax, Pip eye-tracking, and glowing ribbon trail
+  let lastTrailAt = 0;
+  window.addEventListener('pointermove', (e) => {
+    vfx.setPointer(e.clientX, e.clientY);
+    for (const m of state.activeMascots) {
+      m.lookAtClient(e.clientX, e.clientY);
+    }
+    const now = performance.now();
+    if (e.buttons > 0 || vfx.feverMode || state.prog.equippedAccessories.includes('rainbow_trail')) {
+      if (now - lastTrailAt > 20) {
+        lastTrailAt = now;
+        vfx.addTrailPoint(e.clientX, e.clientY);
+      }
+    }
+  }, { passive: true });
+
+  // Tactile soft click-down / pop-up audio + haptics on toy buttons
+  document.addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest?.('.toy-btn, .bottom-tab, .icon-button, .tag-pill, .wardrobe-tab');
+    if (btn && !btn.disabled) {
+      playButtonDown();
+      hapticButton();
+    }
+  }, { passive: true });
+
+  document.addEventListener('pointerup', (e) => {
+    const btn = e.target.closest?.('.toy-btn');
+    if (btn && !btn.disabled) {
+      playButtonUp();
+    }
+  }, { passive: true });
 }
 
 function init() {
+  initAudio();
   state.prefs = loadPrefs();
   state.sessions = loadSessions();
-  initSoundToggle();
+  state.prog = loadProgression();
+
+  vfx.init();
+  syncThemeAndHeader();
+  initToggles();
+  initGlobalJuiceInteractions();
 
   window.addEventListener('hashchange', route);
   route();

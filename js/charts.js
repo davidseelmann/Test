@@ -1,6 +1,20 @@
 // Custom responsive SVG visualizers for standardized z-scores & exercise distributions.
-import { formatZ, formatZShort, normalPdf } from './stats.js?v=4';
-import { formatPrimaryValue } from './tests/catalog.js?v=4';
+import { formatZ, formatZShort, normalPdf } from './stats.js?v=5';
+import { formatPrimaryValue } from './tests/catalog.js?v=5';
+
+function themeColors() {
+  const s = typeof document !== 'undefined' ? getComputedStyle(document.documentElement) : null;
+  const get = (k, fallback) => s?.getPropertyValue(k).trim() || fallback;
+  return {
+    ink: get('--ink-primary', '#23203A'),
+    secondary: get('--ink-secondary', '#534F73'),
+    muted: get('--ink-muted', '#7D789C'),
+    grid: get('--border-hairline', '#E7DBC1'),
+    accent: get('--accent', '#15B87B'),
+    coral: get('--color-terracotta', '#FF5C6C'),
+    surface: get('--bg-surface', '#FFFFFF'),
+  };
+}
 
 const NS = 'http://www.w3.org/2000/svg';
 let outsideListenerAttached = false;
@@ -85,7 +99,7 @@ function smoothPath(points) {
 }
 
 function zColor(z) {
-  if (z === null || z === undefined || !Number.isFinite(z)) return '#EFECE4';
+  if (z === null || z === undefined || !Number.isFinite(z)) return themeColors().grid;
   const clamped = Math.max(-1.5, Math.min(1.5, z));
   const low = [214, 152, 134];
   const mid = [235, 233, 226];
@@ -121,13 +135,13 @@ function drawZGrid(svg, { W, pad, yMin, yMax, yScale }) {
     const isZero = Math.abs(tick) < 1e-6;
     svg.appendChild(svgEl('line', {
       x1: pad.left, y1: y, x2: W - pad.right, y2: y,
-      stroke: isZero ? '#868177' : '#ECE7DE',
+      stroke: isZero ? themeColors().muted : themeColors().grid,
       'stroke-width': isZero ? 1.2 : 1,
       'stroke-dasharray': isZero ? '4 4' : 'none',
     }));
     const lbl = svgEl('text', {
       x: pad.left - 8, y: y + 4,
-      'text-anchor': 'end', fill: isZero ? '#58544C' : '#868177',
+      'text-anchor': 'end', fill: isZero ? themeColors().secondary : themeColors().muted,
       'font-size': 10.5, 'font-family': 'JetBrains Mono, monospace',
     });
     lbl.textContent = isZero ? '0σ' : `${tick > 0 ? '+' : ''}${tick}`;
@@ -170,14 +184,14 @@ export function renderCircadianChart(container, analysis, mode = 'blocks') {
 
       const lbl = svgEl('text', {
         x: cx, y: H - 20, 'text-anchor': 'middle',
-        fill: '#1A1916', 'font-size': 12, 'font-weight': 500, 'font-family': 'Inter, sans-serif',
+        fill: themeColors().ink, 'font-size': 12, 'font-weight': 500, 'font-family': 'Inter, sans-serif',
       });
       lbl.textContent = b.label;
       svg.appendChild(lbl);
 
       const sub = svgEl('text', {
         x: cx, y: H - 5, 'text-anchor': 'middle',
-        fill: '#868177', 'font-size': 10, 'font-family': 'JetBrains Mono, monospace',
+        fill: themeColors().muted, 'font-size': 10, 'font-family': 'JetBrains Mono, monospace',
       });
       sub.textContent = b.shortRange;
       svg.appendChild(sub);
@@ -202,7 +216,7 @@ export function renderCircadianChart(container, analysis, mode = 'blocks') {
       const labelY = b.mean >= 0 ? Math.max(12, rectY - 6) : Math.min(H - 36, rectY + rectH + 13);
       const valText = svgEl('text', {
         x: cx, y: labelY, 'text-anchor': 'middle',
-        fill: '#1A1916', 'font-size': 10.5, 'font-weight': 600, 'font-family': 'JetBrains Mono, monospace',
+        fill: themeColors().ink, 'font-size': 10.5, 'font-weight': 600, 'font-family': 'JetBrains Mono, monospace',
       });
       valText.textContent = formatZShort(b.mean);
       svg.appendChild(valText);
@@ -234,14 +248,14 @@ export function renderCircadianChart(container, analysis, mode = 'blocks') {
     const lineD = smoothPath(pts);
 
     if (pts.length >= 2) {
-      svg.appendChild(svgEl('path', { d: lineD, fill: 'none', stroke: '#255345', 'stroke-width': 2.2, 'stroke-linecap': 'round' }));
+      svg.appendChild(svgEl('path', { d: lineD, fill: 'none', stroke: themeColors().accent, 'stroke-width': 2.2, 'stroke-linecap': 'round' }));
     }
 
     const stepTick = span > 14 ? 3 : 2;
     for (let h = minH; h <= maxH; h += stepTick) {
       const lbl = svgEl('text', {
         x: xScale(h), y: H - 14, 'text-anchor': 'middle',
-        fill: '#868177', 'font-size': 10.5, 'font-family': 'JetBrains Mono, monospace',
+        fill: themeColors().muted, 'font-size': 10.5, 'font-family': 'JetBrains Mono, monospace',
       });
       lbl.textContent = `${String(h).padStart(2, '0')}h`;
       svg.appendChild(lbl);
@@ -294,14 +308,14 @@ export function renderWeekdayChart(container, analysis) {
 
     const dayLbl = svgEl('text', {
       x: cx, y: H - 18, 'text-anchor': 'middle',
-      fill: '#1A1916', 'font-size': 11, 'font-weight': 500, 'font-family': 'Inter, sans-serif',
+      fill: themeColors().ink, 'font-size': 11, 'font-weight': 500, 'font-family': 'Inter, sans-serif',
     });
     dayLbl.textContent = d.short;
     svg.appendChild(dayLbl);
 
     const nLbl = svgEl('text', {
       x: cx, y: H - 4, 'text-anchor': 'middle',
-      fill: '#868177', 'font-size': 9.5, 'font-family': 'JetBrains Mono, monospace',
+      fill: themeColors().muted, 'font-size': 9.5, 'font-family': 'JetBrains Mono, monospace',
     });
     nLbl.textContent = `n=${d.n}`;
     svg.appendChild(nLbl);
@@ -322,7 +336,7 @@ export function renderWeekdayChart(container, analysis) {
     const labelY = d.mean >= 0 ? Math.max(12, rectY - 5) : Math.min(H - 34, rectY + rectH + 12);
     const val = svgEl('text', {
       x: cx, y: labelY, 'text-anchor': 'middle',
-      fill: '#1A1916', 'font-size': 9.5, 'font-weight': 600, 'font-family': 'JetBrains Mono, monospace',
+      fill: themeColors().ink, 'font-size': 9.5, 'font-weight': 600, 'font-family': 'JetBrains Mono, monospace',
     });
     val.textContent = formatZShort(d.mean);
     svg.appendChild(val);
@@ -367,14 +381,14 @@ export function renderScheduleHeatmap(container, analysis) {
     const cx = left + c * (cellW + gap) + cellW / 2;
     const t = svgEl('text', {
       x: cx, y: 14, 'text-anchor': 'middle',
-      fill: '#1A1916', 'font-size': 11.5, 'font-weight': 500, 'font-family': 'Inter, sans-serif',
+      fill: themeColors().ink, 'font-size': 11.5, 'font-weight': 500, 'font-family': 'Inter, sans-serif',
     });
     t.textContent = lbl;
     svg.appendChild(t);
 
     const sub = svgEl('text', {
       x: cx, y: 27, 'text-anchor': 'middle',
-      fill: '#868177', 'font-size': 9.5, 'font-family': 'JetBrains Mono, monospace',
+      fill: themeColors().muted, 'font-size': 9.5, 'font-family': 'JetBrains Mono, monospace',
     });
     sub.textContent = colRanges[c];
     svg.appendChild(sub);
@@ -384,7 +398,7 @@ export function renderScheduleHeatmap(container, analysis) {
     const y = top + r * (cellH + gap);
     const dayLbl = svgEl('text', {
       x: left - 12, y: y + cellH / 2 + 4, 'text-anchor': 'end',
-      fill: '#58544C', 'font-size': 11.5, 'font-weight': 500, 'font-family': 'Inter, sans-serif',
+      fill: themeColors().secondary, 'font-size': 11.5, 'font-weight': 500, 'font-family': 'Inter, sans-serif',
     });
     dayLbl.textContent = row.short;
     svg.appendChild(dayLbl);
@@ -448,7 +462,7 @@ export function renderTrendChart(container, analysis) {
 
   const rollPts = trendPoints.map((p, i) => ({ x: xScale(i), y: yScale(p.rolling) }));
   svg.appendChild(svgEl('path', {
-    d: smoothPath(rollPts), fill: 'none', stroke: '#255345', 'stroke-width': 2.2, 'stroke-linecap': 'round',
+    d: smoothPath(rollPts), fill: 'none', stroke: themeColors().accent, 'stroke-width': 2.2, 'stroke-linecap': 'round',
   }));
 
   trendPoints.forEach((p, i) => {
@@ -469,7 +483,7 @@ export function renderTrendChart(container, analysis) {
     const lbl = svgEl('text', {
       x: xScale(i), y: H - 10,
       'text-anchor': i === 0 ? 'start' : i === trendPoints.length - 1 ? 'end' : 'middle',
-      fill: '#868177', 'font-size': 10, 'font-family': 'JetBrains Mono, monospace',
+      fill: themeColors().muted, 'font-size': 10, 'font-family': 'JetBrains Mono, monospace',
     });
     lbl.textContent = trendPoints[i].dateLabel;
     svg.appendChild(lbl);
@@ -511,8 +525,8 @@ export function renderDistributionChart(container, dist) {
   const lineD = smoothPath(pts);
   const areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY} L ${pts[0].x.toFixed(1)} ${baseY} Z`;
 
-  svg.appendChild(svgEl('path', { d: areaD, fill: '#255345', opacity: 0.12 }));
-  svg.appendChild(svgEl('path', { d: lineD, fill: 'none', stroke: '#255345', 'stroke-width': 2.2 }));
+  svg.appendChild(svgEl('path', { d: areaD, fill: themeColors().accent, opacity: 0.12 }));
+  svg.appendChild(svgEl('path', { d: lineD, fill: 'none', stroke: themeColors().accent, 'stroke-width': 2.2 }));
 
   svg.appendChild(svgEl('line', {
     x1: pad.left, y1: baseY, x2: W - pad.right, y2: baseY,
@@ -523,7 +537,7 @@ export function renderDistributionChart(container, dist) {
   const muX = xScale(dist.mu);
   svg.appendChild(svgEl('line', {
     x1: muX, y1: pad.top + 4, x2: muX, y2: baseY,
-    stroke: '#255345', 'stroke-width': 1.2, 'stroke-dasharray': '3 3', opacity: 0.65,
+    stroke: themeColors().accent, 'stroke-width': 1.2, 'stroke-dasharray': '3 3', opacity: 0.65,
   }));
 
   // Plot actual observations along baseline as rug dots
@@ -558,7 +572,7 @@ export function renderDistributionChart(container, dist) {
     } else {
       const tick = svgEl('circle', {
         cx, cy: baseY - 3, r: 3.1,
-        fill: '#1A1916', opacity: 0.55,
+        fill: themeColors().ink, opacity: 0.55,
       });
       svg.appendChild(tick);
       attachHover(tick, dist.model.formatValue(dist.raws[i]), [`z = ${formatZ(zVal)}`]);

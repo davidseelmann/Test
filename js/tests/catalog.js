@@ -21,8 +21,8 @@ export const TEST_CATALOG = [
     primaryLabel: 'Median',
     primaryUnit: 'ms',
     higherIsBetter: false,
-    accent: '#1E7E5C',
-    accentSoft: '#E5F3ED',
+    accent: '#15B87B',
+    accentSoft: '#DFF9EE',
   },
   {
     id: 'stroop',
@@ -34,8 +34,8 @@ export const TEST_CATALOG = [
     primaryLabel: 'RT',
     primaryUnit: 'ms',
     higherIsBetter: false,
-    accent: '#B8503A',
-    accentSoft: '#F8E9E6',
+    accent: '#FF5C6C',
+    accentSoft: '#FFE5E8',
   },
   {
     id: 'spatial',
@@ -47,8 +47,8 @@ export const TEST_CATALOG = [
     primaryLabel: 'Span',
     primaryUnit: 'tiles',
     higherIsBetter: true,
-    accent: '#2B5EA8',
-    accentSoft: '#E8EFF8',
+    accent: '#3B82F6',
+    accentSoft: '#E1EEFF',
   },
   {
     id: 'nback',
@@ -60,8 +60,8 @@ export const TEST_CATALOG = [
     primaryLabel: 'Acc',
     primaryUnit: '%',
     higherIsBetter: true,
-    accent: '#7A4B63',
-    accentSoft: '#F2EAEE',
+    accent: '#9B5DE5',
+    accentSoft: '#F1E6FF',
   },
   {
     id: 'trail',
@@ -73,8 +73,8 @@ export const TEST_CATALOG = [
     primaryLabel: 'Time',
     primaryUnit: 's',
     higherIsBetter: false,
-    accent: '#C98218',
-    accentSoft: '#FAF0E0',
+    accent: '#F59E0B',
+    accentSoft: '#FFF3C7',
   },
 ];
 
