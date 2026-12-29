@@ -1,11 +1,11 @@
 // Psychomotor Vigilance Task (PVT) — Alertness & Reaction Speed
 // Upgraded with living Pip mascot, Golden Mystery Star GO, hitstop/particles/shake,
-// diegetic first-play hint, combo/Fever integration, and visibilitychange pause.
-import { playGo, playSoftTick, playBoing } from '../audio.js?v=5';
-import { hapticGo } from '../haptics.js?v=5';
-import { JUICE_CONFIG } from '../config/juice-config.js?v=5';
-import { MascotController } from '../engine/mascot.js?v=5';
-import { isHintSeen, markHintSeen } from '../engine/combo.js?v=5';
+// diegetic first-play hint, combo integration, and visibilitychange pause.
+import { playGo, playSoftTick, playBoing } from '../audio.js?v=6';
+import { hapticGo } from '../haptics.js?v=6';
+import { JUICE_CONFIG } from '../config/juice-config.js?v=6';
+import { MascotController } from '../engine/mascot.js?v=6';
+import { isHintSeen, markHintSeen } from '../engine/combo.js?v=6';
 
 const TOTAL_TRIALS = 7;
 const MIN_DELAY_MS = 1500;
@@ -138,7 +138,7 @@ export function runPVTTest(container, { onProgress, onComplete, juice = {} }) {
     headline.textContent = isMysteryTrial ? 'GOLD TAP!' : 'TAP!';
     rtEl.hidden = true;
     sub.textContent = isMysteryTrial ? 'Bonus Star!' : '';
-    mascot.setMood(isMysteryTrial ? 'fever' : 'surprised');
+    mascot.setMood('surprised');
     mascot.bounce(isMysteryTrial ? 1.3 : 1.0);
     playGo();
     if (isMysteryTrial) playBoing();

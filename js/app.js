@@ -1,12 +1,12 @@
 // Cadence — Toybox Juice Edition controller.
-// 100% procedural visuals, Pip mascot, pooled VFX, pentatonic audio, Rainbow Fever,
+// 100% procedural visuals, Pip mascot, pooled VFX, pentatonic audio,
 // gameplay-earned Wardrobe/Themes, and full preservation of scientific z-score analytics.
-import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS, formatPrimaryValue } from './tests/catalog.js?v=5';
-import { runPVTTest } from './tests/pvt.js?v=5';
-import { runStroopTest } from './tests/stroop.js?v=5';
-import { runSpatialTest } from './tests/spatial.js?v=5';
-import { runNBackTest } from './tests/nback.js?v=5';
-import { runTrailTest } from './tests/trail.js?v=5';
+import { TEST_CATALOG, TEST_MAP, CONTEXT_TAGS, formatPrimaryValue } from './tests/catalog.js?v=6';
+import { runPVTTest } from './tests/pvt.js?v=6';
+import { runStroopTest } from './tests/stroop.js?v=6';
+import { runSpatialTest } from './tests/spatial.js?v=6';
+import { runNBackTest } from './tests/nback.js?v=6';
+import { runTrailTest } from './tests/trail.js?v=6';
 import {
   loadSessions,
   hydrateFromIndexedDB,
@@ -22,16 +22,16 @@ import {
   importJSON,
   getStorageStatus,
   generateSampleSessions,
-} from './storage.js?v=5';
-import { fitExerciseDistributions, formatZ, formatZShort, zClass } from './stats.js?v=5';
-import { analyzeSessions, timeBlockForHour } from './analysis.js?v=5';
+} from './storage.js?v=6';
+import { fitExerciseDistributions, formatZ, formatZShort, zClass } from './stats.js?v=6';
+import { analyzeSessions, timeBlockForHour } from './analysis.js?v=6';
 import {
   renderCircadianChart,
   renderWeekdayChart,
   renderScheduleHeatmap,
   renderTrendChart,
   renderDistributionChart,
-} from './charts.js?v=5';
+} from './charts.js?v=6';
 import {
   initAudio,
   setSoundEnabled,
@@ -41,11 +41,11 @@ import {
   playStarReveal,
   playComplete,
   playUnlock,
-} from './audio.js?v=5';
-import { setHapticsEnabled, hapticButton, hapticStar, hapticComplete } from './haptics.js?v=5';
-import { THEME_LIST, COSMETICS_CATALOG, applyThemeTokens } from './config/theme-config.js?v=5';
-import { vfx } from './engine/vfx.js?v=5';
-import { MascotController } from './engine/mascot.js?v=5';
+} from './audio.js?v=6';
+import { setHapticsEnabled, hapticButton, hapticStar, hapticComplete } from './haptics.js?v=6';
+import { THEME_LIST, COSMETICS_CATALOG, applyThemeTokens } from './config/theme-config.js?v=6';
+import { vfx } from './engine/vfx.js?v=6';
+import { MascotController } from './engine/mascot.js?v=6';
 import {
   ComboSession,
   loadProgression,
@@ -55,7 +55,7 @@ import {
   toggleAccessory,
   hasAffordableUnlock,
   computeRoundStars,
-} from './engine/combo.js?v=5';
+} from './engine/combo.js?v=6';
 
 const TEST_RUNNERS = {
   pvt: runPVTTest,
@@ -97,8 +97,7 @@ const state = {
 };
 
 function clearViewResources() {
-  document.body.classList.remove('is-playing', 'is-fever');
-  vfx.setFeverMode(false);
+  document.body.classList.remove('is-playing');
   vfx.setShakeTarget(null);
   for (const id of state.activeTimers) clearTimeout(id);
   state.activeTimers = [];
@@ -543,13 +542,10 @@ function renderTestView(testId) {
     const combo = new ComboSession({
       vfx,
       mascot: miniPip,
-      onUpdate: ({ streak, charge, feverActive, multiplier, liveBonusStars }) => {
+      onUpdate: ({ streak, charge, liveBonusStars }) => {
         if (comboFill) comboFill.style.width = `${Math.round(charge * 100)}%`;
-        comboHud?.classList.toggle('is-fever', feverActive);
         if (comboPill) {
-          comboPill.textContent = feverActive
-            ? `FEVER x${multiplier}!`
-            : (streak >= 2 ? `STREAK x${streak}` : 'COMBO');
+          comboPill.textContent = streak >= 2 ? `STREAK x${streak}` : 'COMBO';
         }
         if (comboStars) comboStars.textContent = `+${liveBonusStars} ★`;
       },
@@ -1222,7 +1218,7 @@ function initGlobalJuiceInteractions() {
       m.lookAtClient(e.clientX, e.clientY);
     }
     const now = performance.now();
-    if (e.buttons > 0 || vfx.feverMode || state.prog.equippedAccessories.includes('rainbow_trail')) {
+    if (e.buttons > 0 || state.prog.equippedAccessories.includes('rainbow_trail')) {
       if (now - lastTrailAt > 20) {
         lastTrailAt = now;
         vfx.addTrailPoint(e.clientX, e.clientY);

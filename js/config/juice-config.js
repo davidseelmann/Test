@@ -13,7 +13,6 @@ export const JUICE_CONFIG = {
   hitstop: {
     minorMs: 28,
     majorMs: 48,
-    feverMs: 62,
   },
 
   shake: {
@@ -25,7 +24,6 @@ export const JUICE_CONFIG = {
     traumaHit: 0.28,
     traumaCombo: 0.44,
     traumaError: 0.34,
-    traumaFever: 0.62,
   },
 
   particles: {
@@ -36,14 +34,10 @@ export const JUICE_CONFIG = {
     trailPool: 48,
     ringPool: 24,
     popupPool: 24,
-    speedLinePool: 18,
   },
 
   combo: {
-    feverThreshold: 5,
-    feverDurationSec: 9.0,
-    multiplierBase: 1,
-    multiplierFever: 3,
+    streakGoal: 5,
     callouts: ['NICE!', 'GREAT!', 'AWESOME!', 'SUPER!', 'MEGA!', 'UNSTOPPABLE!'],
   },
 

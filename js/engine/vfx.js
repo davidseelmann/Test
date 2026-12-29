@@ -4,10 +4,10 @@
 //   2. #toybox-vfx-canvas: particles, shockwave rings, ribbon trails, comic speed lines, arcing popups, hit-flash
 // Plus trauma-based camera shake, micro zoom-punch, and micro-hitstop freeze frames.
 
-import { JUICE_CONFIG } from '../config/juice-config.js?v=5';
-import { getTheme } from '../config/theme-config.js?v=5';
-import { textureCache } from './textures.js?v=5';
-import { Spring } from './spring.js?v=5';
+import { JUICE_CONFIG } from '../config/juice-config.js?v=6';
+import { getTheme } from '../config/theme-config.js?v=6';
+import { textureCache } from './textures.js?v=6';
+import { Spring } from './spring.js?v=6';
 
 const CONFETTI_COLORS = ['#FF5C6C', '#FFB800', '#15B87B', '#3B82F6', '#9B5DE5', '#FF75B5', '#5CE1E6'];
 
@@ -65,21 +65,6 @@ function makeTrailPool(size) {
   return pool;
 }
 
-function makeSpeedLines(size) {
-  const pool = new Array(size);
-  for (let i = 0; i < size; i += 1) {
-    pool[i] = {
-      angle: (i / size) * Math.PI * 2 + Math.random() * 0.2,
-      radiusFrac: 0.42 + Math.random() * 0.22,
-      lenFrac: 0.14 + Math.random() * 0.12,
-      phase: Math.random() * Math.PI * 2,
-      width: 2 + Math.random() * 3,
-      color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
-    };
-  }
-  return pool;
-}
-
 function makeAmbientMotes(count) {
   const motes = new Array(count);
   for (let i = 0; i < count; i += 1) {
@@ -121,7 +106,6 @@ class ToyboxVFXEngine {
     this.dpr = 1;
 
     this.theme = getTheme('toybox');
-    this.feverMode = false;
     this.rainbowTrailEnabled = false;
     this.pointerX = 195;
     this.pointerY = 422;
@@ -138,7 +122,6 @@ class ToyboxVFXEngine {
     this.popupCursor = 0;
     this.trail = makeTrailPool(JUICE_CONFIG.particles.trailPool);
     this.trailCursor = 0;
-    this.speedLines = makeSpeedLines(JUICE_CONFIG.particles.speedLinePool);
     this.motes = makeAmbientMotes(22);
     this.clouds = makeClouds(5);
 
@@ -218,13 +201,6 @@ class ToyboxVFXEngine {
   setTheme(themeOrId) {
     this.theme = typeof themeOrId === 'string' ? getTheme(themeOrId) : themeOrId;
     this.bgDirty = true;
-  }
-
-  setFeverMode(active) {
-    this.feverMode = Boolean(active);
-    if (typeof document !== 'undefined') {
-      document.body.classList.toggle('is-fever', this.feverMode);
-    }
   }
 
   setRainbowTrail(enabled) {
@@ -308,7 +284,7 @@ class ToyboxVFXEngine {
       p.vFlip = 0;
       p.life = 0;
       p.maxLife = 0.48 + Math.random() * 0.34;
-      p.color = this.feverMode ? CONFETTI_COLORS[i % CONFETTI_COLORS.length] : (i % 4 === 0 ? '#FFFFFF' : color);
+      p.color = i % 4 === 0 ? '#FFFFFF' : color;
     }
   }
 
@@ -408,7 +384,7 @@ class ToyboxVFXEngine {
     pt.x = x;
     pt.y = y;
     pt.life = 0;
-    pt.maxLife = this.feverMode || this.rainbowTrailEnabled ? 0.36 : 0.24;
+    pt.maxLife = this.rainbowTrailEnabled ? 0.36 : 0.24;
     this.hueCursor = (this.hueCursor + 14) % 360;
     pt.hue = this.hueCursor;
     pt.color = color || this.theme.tokens['--accent'] || '#15B87B';
@@ -498,7 +474,7 @@ class ToyboxVFXEngine {
     }
     for (let i = 0; i < this.motes.length; i += 1) {
       const m = this.motes[i];
-      m.y -= m.speedY * (this.feverMode ? 2.4 : 1) * dt;
+      m.y -= m.speedY * dt;
       if (m.y < -0.05) {
         m.y = 1.05;
         m.x = Math.random();
@@ -624,7 +600,7 @@ class ToyboxVFXEngine {
       const m = this.motes[i];
       const mx = (m.x + Math.sin(this.time * 0.9 + m.driftPhase) * m.driftAmp) * w - this.parallaxX * 0.4;
       const my = m.y * h;
-      ctx.globalAlpha = this.feverMode ? Math.min(0.75, m.alpha * 1.6) : m.alpha;
+      ctx.globalAlpha = m.alpha;
       ctx.fillStyle = theme.moteColors[m.colorIdx % theme.moteColors.length];
       ctx.beginPath();
       ctx.arc(mx, my, m.r, 0, Math.PI * 2);
@@ -667,31 +643,8 @@ class ToyboxVFXEngine {
     const h = this.height;
     ctx.clearRect(0, 0, w, h);
 
-    // 1. Comic radial speed lines in Fever Mode
-    if (this.feverMode && !this.reducedMotion) {
-      const cx = w * 0.5;
-      const cy = h * 0.5;
-      const maxR = Math.hypot(cx, cy);
-      ctx.save();
-      ctx.lineCap = 'round';
-      for (let i = 0; i < this.speedLines.length; i += 1) {
-        const sl = this.speedLines[i];
-        const pulse = (Math.sin(this.time * 12 + sl.phase) + 1) * 0.5;
-        const r0 = maxR * (0.58 + pulse * 0.14);
-        const r1 = maxR * (0.98 + pulse * 0.08);
-        ctx.strokeStyle = sl.color;
-        ctx.globalAlpha = 0.16 + pulse * 0.18;
-        ctx.lineWidth = sl.width;
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(sl.angle) * r0, cy + Math.sin(sl.angle) * r0);
-        ctx.lineTo(cx + Math.cos(sl.angle) * r1, cy + Math.sin(sl.angle) * r1);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // 2. Glowing motion ribbon trail
-    const useRainbow = this.feverMode || this.rainbowTrailEnabled;
+    // 1. Glowing motion ribbon trail
+    const useRainbow = this.rainbowTrailEnabled;
     for (let i = 0; i < this.trail.length; i += 1) {
       const pt = this.trail[i];
       if (!pt.active) continue;

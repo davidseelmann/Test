@@ -1,8 +1,8 @@
 // Chromatic Interference (Stroop Task) — Executive Control & Inhibition
-// Upgraded with glossy 3D toy buttons, golden mystery trials, combo/Fever integration,
+// Upgraded with glossy 3D toy buttons, golden mystery trials, combo integration,
 // spring-pop stimuli, hitstop/VFX bursts, diegetic first-play hint, and visibility pause.
-import { JUICE_CONFIG } from '../config/juice-config.js?v=5';
-import { isHintSeen, markHintSeen } from '../engine/combo.js?v=5';
+import { JUICE_CONFIG } from '../config/juice-config.js?v=6';
+import { isHintSeen, markHintSeen } from '../engine/combo.js?v=6';
 
 const TOTAL_TRIALS = 16;
 const COLORS = [
@@ -285,7 +285,6 @@ export function runStroopTest(container, { onProgress, onComplete, juice = {} })
     destroy() {
       destroyed = true;
       clearTimer();
-      vfx?.setFeverMode(false);
       for (const { btn, fn } of btnHandlers) {
         btn.removeEventListener('pointerdown', fn);
       }

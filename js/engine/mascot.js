@@ -3,8 +3,8 @@
 // randomized blinking, smooth pupil tracking, spring-driven squash & stretch, and
 // secondary-motion unlockable accessories (crown, star shades, sparkle halo).
 
-import { Spring, SquashRig } from './spring.js?v=5';
-import { getTheme } from '../config/theme-config.js?v=5';
+import { Spring, SquashRig } from './spring.js?v=6';
+import { getTheme } from '../config/theme-config.js?v=6';
 
 function roundedBodyPath(ctx, rx, ry) {
   // Chubby super-cute marshmallow/bean silhouette
@@ -36,7 +36,7 @@ export class MascotController {
     this.ctx = canvas.getContext('2d');
     this.theme = getTheme(options.themeId || 'toybox');
     this.accessories = new Set(options.accessories || []);
-    this.mood = options.mood || 'idle'; // idle | anticipation | surprised | happy | fever | oops
+    this.mood = options.mood || 'idle'; // idle | anticipation | surprised | happy | oops
     this.moodTimer = 0;
 
     this.rig = new SquashRig('character');
@@ -194,8 +194,8 @@ export class MascotController {
     this.lookX += (this.targetLookX - this.lookX) * trackRate;
     this.lookY += (this.targetLookY - this.lookY) * trackRate;
 
-    this.rig.breathSpeed = this.mood === 'fever' ? 5.2 : 2.6;
-    this.rig.breathAmp = this.mood === 'fever' ? 0.055 : 0.035;
+    this.rig.breathSpeed = 2.6;
+    this.rig.breathAmp = 0.035;
     this.rig.step(dt);
 
     // Jump spring (negative = up)
@@ -220,8 +220,7 @@ export class MascotController {
     const baseR = Math.min(w, h) * 0.31;
     const cx = w * 0.5;
     const groundY = h * 0.8;
-    const feverBob = this.mood === 'fever' ? -Math.abs(Math.sin(this.time * 7.5)) * baseR * 0.22 : 0;
-    const jumpY = Math.min(baseR * 0.12, this.jumpSpring.value * (baseR / 56)) + feverBob;
+    const jumpY = Math.min(baseR * 0.12, this.jumpSpring.value * (baseR / 56));
     const outlineColor = this.theme.tokens['--outline'] || '#23203A';
     const outlineW = Math.max(2, baseR * 0.12);
 
@@ -236,24 +235,7 @@ export class MascotController {
     ctx.fill();
     ctx.restore();
 
-    // 2. Fever aura halo behind Pip
-    if (this.mood === 'fever') {
-      ctx.save();
-      ctx.translate(cx, groundY - baseR * 0.92 + jumpY);
-      const pulse = 1 + Math.sin(this.time * 10) * 0.08;
-      const grad = ctx.createRadialGradient(0, 0, baseR * 0.4, 0, 0, baseR * 1.55 * pulse);
-      const hue = (this.time * 180) % 360;
-      grad.addColorStop(0, `hsla(${hue}, 100%, 66%, 0.55)`);
-      grad.addColorStop(0.55, `hsla(${(hue + 70) % 360}, 100%, 62%, 0.25)`);
-      grad.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(0, 0, baseR * 1.55 * pulse, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // 3. Body transform (anchored near feet for authentic squash & stretch)
+    // 2. Body transform (anchored near feet for authentic squash & stretch)
     ctx.save();
     ctx.translate(cx, groundY + jumpY);
     ctx.rotate(this.tiltSpring.value * 0.14);
@@ -266,9 +248,7 @@ export class MascotController {
     }
 
     // Cute tiny rounded ears / antenna nubs
-    const earColor = this.mood === 'fever'
-      ? `hsl(${(this.time * 160 + 25) % 360}, 90%, 64%)`
-      : this.theme.pipBody;
+    const earColor = this.theme.pipBody;
     for (const side of [-1, 1]) {
       ctx.save();
       ctx.translate(side * baseR * 0.68, -baseR * 0.72);
@@ -285,12 +265,7 @@ export class MascotController {
 
     // Body candy gradient
     const bodyGrad = ctx.createLinearGradient(-baseR * 0.3, -baseR, baseR * 0.3, baseR);
-    if (this.mood === 'fever') {
-      const hue = (this.time * 160) % 360;
-      bodyGrad.addColorStop(0, `hsl(${hue}, 96%, 68%)`);
-      bodyGrad.addColorStop(0.55, `hsl(${(hue + 48) % 360}, 92%, 58%)`);
-      bodyGrad.addColorStop(1, `hsl(${(hue + 96) % 360}, 88%, 50%)`);
-    } else if (this.mood === 'oops') {
+    if (this.mood === 'oops') {
       bodyGrad.addColorStop(0, '#FFA3AE');
       bodyGrad.addColorStop(1, '#F25C70');
     } else {
@@ -306,7 +281,7 @@ export class MascotController {
     ctx.save();
     roundedBodyPath(ctx, baseR * 1.02, baseR * 0.96);
     ctx.clip();
-    ctx.fillStyle = this.mood === 'fever' ? 'rgba(255,255,255,0.45)' : this.theme.pipBelly;
+    ctx.fillStyle = this.theme.pipBelly;
     ctx.globalAlpha = 0.85;
     ctx.beginPath();
     ctx.ellipse(0, baseR * 0.44, baseR * 0.68, baseR * 0.56, 0, 0, Math.PI * 2);
@@ -340,7 +315,7 @@ export class MascotController {
 
     // Rosy cheeks
     ctx.fillStyle = this.theme.pipCheek;
-    ctx.globalAlpha = this.mood === 'happy' || this.mood === 'fever' ? 0.78 : 0.48;
+    ctx.globalAlpha = this.mood === 'happy' ? 0.78 : 0.48;
     ctx.beginPath();
     ctx.ellipse(-baseR * 0.54, baseR * 0.12, baseR * 0.18, baseR * 0.11, 0, 0, Math.PI * 2);
     ctx.ellipse(baseR * 0.54, baseR * 0.12, baseR * 0.18, baseR * 0.11, 0, 0, Math.PI * 2);
@@ -410,8 +385,8 @@ export class MascotController {
       return;
     }
 
-    // Standard expressive eyes (with blink + pupil tracking + surprised/fever styles)
-    const wide = this.mood === 'surprised' || this.mood === 'fever' ? 1.24 : 1;
+    // Standard expressive eyes (with blink + pupil tracking + surprised style)
+    const wide = this.mood === 'surprised' ? 1.24 : 1;
     const eyeR = r * 0.2 * wide;
     const pxOff = this.lookX * eyeR * 0.34;
     const pyOff = this.lookY * eyeR * 0.3;
@@ -443,30 +418,7 @@ export class MascotController {
       ctx.fill();
       ctx.stroke();
 
-      if (this.mood === 'fever') {
-        // Sparkling star pupils in Fever mode
-        ctx.save();
-        ctx.translate(pxOff, pyOff);
-        ctx.rotate(this.time * 4 * side);
-        drawStar(ctx, 0, 0, eyeR * 0.68, eyeR * 0.3, 5);
-        ctx.fillStyle = '#FFB800';
-        ctx.fill();
-        ctx.strokeStyle = outlineColor;
-        ctx.lineWidth = Math.max(1, r * 0.04);
-        ctx.stroke();
-        ctx.restore();
-      } else {
-        // Dark pupil
-        ctx.fillStyle = outlineColor;
-        ctx.beginPath();
-        ctx.arc(pxOff, pyOff, eyeR * (this.mood === 'surprised' ? 0.48 : 0.58), 0, Math.PI * 2);
-        ctx.fill();
-        // Specular catchlight
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.arc(pxOff - eyeR * 0.22, pyOff - eyeR * 0.24, eyeR * 0.23, 0, Math.PI * 2);
-        ctx.fill();
-      }
+
       ctx.restore();
     }
 
@@ -484,13 +436,6 @@ export class MascotController {
       ctx.beginPath();
       ctx.moveTo(-r * 0.12, r * 0.22);
       ctx.quadraticCurveTo(0, r * 0.16, r * 0.12, r * 0.22);
-      ctx.stroke();
-    } else if (this.mood === 'fever') {
-      ctx.fillStyle = '#FF5C6C';
-      ctx.beginPath();
-      ctx.arc(0, r * 0.13, r * 0.2, 0, Math.PI);
-      ctx.closePath();
-      ctx.fill();
       ctx.stroke();
     } else {
       ctx.beginPath();

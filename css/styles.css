@@ -1,7 +1,7 @@
 /* ==========================================================================
    Cadence — AAA Procedural "Toybox Juice" Design System
    Zero image assets, 3D-extruded tactile toy buttons, comic outlines,
-   theme-switchable CSS tokens, Rainbow Fever shimmer, thumb-zone ergonomics.
+   theme-switchable CSS tokens, thumb-zone ergonomics.
    ========================================================================== */
 
 :root {
@@ -117,24 +117,6 @@ body.is-playing {
   height: 100dvh;
   z-index: 95;
   pointer-events: none;
-}
-
-/* Animated Rainbow Fever border frame */
-body.is-fever::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 85;
-  pointer-events: none;
-  border: 6px solid transparent;
-  box-shadow: inset 0 0 28px rgba(255, 200, 50, 0.45);
-  border-image: linear-gradient(90deg, #FF5C6C, #FFB800, #15B87B, #3B82F6, #9B5DE5, #FF5C6C) 1;
-  animation: feverGlow 1.1s linear infinite;
-}
-
-@keyframes feverGlow {
-  0% { filter: hue-rotate(0deg); }
-  100% { filter: hue-rotate(360deg); }
 }
 
 h1, h2, h3 {
@@ -837,7 +819,7 @@ body.is-playing .bottom-nav { display: none; }
 .toy-chip-btn.is-locked { opacity: 0.7; }
 
 /* ==========================================================================
-   3. Test Stage Shell & Shared Combo/Fever HUD
+   3. Test Stage Shell & Shared Combo HUD
    ========================================================================== */
 
 .stage-shell {
@@ -904,7 +886,7 @@ body.is-playing .bottom-nav { display: none; }
 }
 .restart-btn:active { transform: rotate(-90deg) scale(0.92); }
 
-/* Shared Combo & Rainbow Fever Bar */
+/* Shared Combo Bar */
 .combo-hud {
   display: flex;
   align-items: center;
@@ -916,12 +898,6 @@ body.is-playing .bottom-nav { display: none; }
   border-radius: var(--radius-md);
   box-shadow: 0 3px 0 var(--outline);
   flex-shrink: 0;
-}
-
-.combo-hud.is-fever {
-  background: linear-gradient(90deg, #FFE866, #FF99C8, #72EFDD, #FFE866);
-  background-size: 200% 100%;
-  animation: rainbowBar 1.2s linear infinite;
 }
 
 .combo-mini-pip {
@@ -955,10 +931,6 @@ body.is-playing .bottom-nav { display: none; }
   transition: width 180ms var(--ease-spring);
 }
 
-.combo-hud.is-fever .combo-bar-fill {
-  background: linear-gradient(90deg, #FF5C6C, #FFB800, #15B87B, #3B82F6, #9B5DE5);
-}
-
 .combo-bar-labels {
   display: flex;
   align-items: center;
@@ -970,15 +942,7 @@ body.is-playing .bottom-nav { display: none; }
 }
 
 .combo-pill { color: var(--ink-primary); letter-spacing: 0.03em; }
-.combo-hud.is-fever .combo-pill { color: #23203A; }
 .combo-stars { color: var(--color-ochre-lip); font-weight: 800; }
-.combo-hud.is-fever .combo-stars { color: #23203A; }
-
-@keyframes rainbowBar {
-  0% { background-position: 0% 50%; }
-  100% { background-position: 200% 50%; }
-}
-
 .stage-card {
   position: relative;
   background: var(--bg-surface);
@@ -1554,8 +1518,6 @@ body.is-playing .bottom-nav { display: none; }
 .nback-ring-wrap.is-fa .nback-ring-progress,
 .nback-ring-wrap.is-miss .nback-ring-progress { stroke: var(--color-terracotta); }
 
-body.is-fever .nback-ring-progress { stroke: #FFB800; }
-
 .nback-letter {
   position: relative;
   font-family: var(--font-display);
@@ -1657,7 +1619,6 @@ body.is-fever .nback-ring-progress { stroke: #FFB800; }
   opacity: 0.85;
   transition: stroke-dashoffset 220ms var(--ease-out);
 }
-body.is-fever .trail-line { stroke: #FFB800; }
 
 .trail-node { cursor: pointer; transform-box: fill-box; transform-origin: center; }
 .trail-node-lip { fill: var(--outline); }

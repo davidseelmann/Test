@@ -43,10 +43,6 @@ export function hapticCombo(streak = 1) {
   pulse([len, 22, Math.min(20, len)]);
 }
 
-export function hapticFever() {
-  pulse([14, 24, 18, 24, 30]);
-}
-
 export function hapticMystery() {
   pulse([12, 20, 24, 20, 16]);
 }

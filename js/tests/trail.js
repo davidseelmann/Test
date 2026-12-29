@@ -1,9 +1,9 @@
 // Trail Switch (Trail Making Test Part B) — Processing Speed & Mental Flexibility
 // Upgraded with glossy toyboard nodes, generous magnetic tap snap on the next target,
-// golden bonus star node, glowing trails, escalating pentatonic chimes, and combo/Fever.
-import { playComboChime } from '../audio.js?v=5';
-import { JUICE_CONFIG } from '../config/juice-config.js?v=5';
-import { isHintSeen, markHintSeen } from '../engine/combo.js?v=5';
+// golden bonus star node, glowing trails, escalating pentatonic chimes, and combo bursts.
+import { playComboChime } from '../audio.js?v=6';
+import { JUICE_CONFIG } from '../config/juice-config.js?v=6';
+import { isHintSeen, markHintSeen } from '../engine/combo.js?v=6';
 
 const SEQUENCE = ['1', 'A', '2', 'B', '3', 'C', '4', 'D', '5', 'E', '6', 'F', '7', 'G', '8', 'H'];
 
@@ -204,7 +204,7 @@ export function runTrailTest(container, { onProgress, onComplete, juice = {} }) 
 
       el.classList.add('is-current');
       const isMystery = idx === mysteryIdx;
-      playComboChime(idx % 12, combo?.feverActive);
+      playComboChime(idx % 12);
       combo?.registerHit({
         x: pos.x,
         y: pos.y,

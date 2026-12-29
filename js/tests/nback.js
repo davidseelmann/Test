@@ -1,9 +1,9 @@
 // Working Memory Stream (2-Back Task) — Continuous Updating & Focus
 // Upgraded with glossy medallion, 95ms coyote grace window on targets, golden mystery
-// matches, giant 3D-extruded MATCH button, rainbow Fever ring, and visibility pause.
-import { playSoftTick } from '../audio.js?v=5';
-import { JUICE_CONFIG } from '../config/juice-config.js?v=5';
-import { isHintSeen, markHintSeen } from '../engine/combo.js?v=5';
+// matches, giant 3D-extruded MATCH button, and visibility pause.
+import { playSoftTick } from '../audio.js?v=6';
+import { JUICE_CONFIG } from '../config/juice-config.js?v=6';
+import { isHintSeen, markHintSeen } from '../engine/combo.js?v=6';
 
 const TOTAL_ITEMS = 20;
 const STIMULUS_MS = 2200;
@@ -372,7 +372,6 @@ export function runNBackTest(container, { onProgress, onComplete, juice = {} }) 
     destroy() {
       destroyed = true;
       clearTimers();
-      vfx?.setFeverMode(false);
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('visibilitychange', handleVisibility);
     },

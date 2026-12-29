@@ -1,14 +1,12 @@
 // Procedural Web Audio API "Toybox" synthesizer.
 // Zero external audio files — warm marimba/bell/bubble synthesis, escalating major pentatonic
-// combo chimes, playful cartoon bonk, dynamic Fever pulse, and auto-unlock / tab-mute hygiene.
+// combo chimes, playful cartoon bonk, and auto-unlock / tab-mute hygiene.
 
 let audioCtx = null;
 let masterGain = null;
 let compressor = null;
 let enabled = true;
 let listenersAttached = false;
-let feverTimerId = null;
-let feverStep = 0;
 
 // 2.5 octaves of cheerful C Major Pentatonic (C, D, E, G, A)
 const PENTATONIC_HZ = [
@@ -70,7 +68,6 @@ function attachLifecycleListeners() {
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      stopFeverPulse();
       if (audioCtx && audioCtx.state === 'running') {
         audioCtx.suspend().catch(() => {});
       }
@@ -141,9 +138,6 @@ export function initAudio() {
 
 export function setSoundEnabled(value) {
   enabled = Boolean(value);
-  if (!enabled) {
-    stopFeverPulse();
-  }
   attachLifecycleListeners();
 }
 
@@ -185,15 +179,12 @@ export function playBoing() {
 }
 
 // Escalating major pentatonic combo chime
-export function playComboChime(streak = 0, isFever = false) {
+export function playComboChime(streak = 0) {
   const idx = Math.max(0, Math.min(PENTATONIC_HZ.length - 1, streak));
   const freq = PENTATONIC_HZ[idx];
-  playMarimba(freq, 0.24, 0.13, 0, isFever ? 0.065 : 0.04);
-  if (isFever || streak >= 3) {
+  playMarimba(freq, 0.24, 0.13, 0, 0.04);
+  if (streak >= 3) {
     playMarimba(freq * 1.5, 0.2, 0.065, 0.045, 0.025);
-  }
-  if (isFever) {
-    playMarimba(freq * 2, 0.18, 0.05, 0.085, 0.015);
   }
 }
 
@@ -207,9 +198,9 @@ export function playPickup(isMystery = false) {
   playMarimba(783.99, 0.18, 0.09, 0.035, 0.03);
 }
 
-export function playSpatialTile(index, isFever = false) {
+export function playSpatialTile(index) {
   const freq = PENTATONIC_HZ[index % 10];
-  playMarimba(freq, 0.28, 0.13, 0, isFever ? 0.06 : 0.045);
+  playMarimba(freq, 0.28, 0.13, 0, 0.045);
 }
 
 export function playGo() {
@@ -217,8 +208,8 @@ export function playGo() {
   playMarimba(880.0, 0.2, 0.12, 0.045, 0.045);
 }
 
-export function playCorrect(streak = 0, isFever = false) {
-  playComboChime(streak, isFever);
+export function playCorrect(streak = 0) {
+  playComboChime(streak);
 }
 
 export function playSoftTick() {
@@ -256,11 +247,6 @@ export function playError() {
   lfo.stop(now + 0.25);
 }
 
-export function playFeverStart() {
-  const chord = [523.25, 659.25, 783.99, 987.77, 1174.66, 1318.51];
-  chord.forEach((hz, i) => playMarimba(hz, 0.36, 0.11, i * 0.055, 0.045));
-}
-
 export function playStarReveal(starIndex = 0) {
   const base = [523.25, 659.25, 783.99];
   const hz = base[Math.min(base.length - 1, Math.max(0, starIndex))];
@@ -282,26 +268,3 @@ export function playUnlock() {
   notes.forEach((hz, i) => playMarimba(hz, 0.28, 0.1, i * 0.06, 0.04));
 }
 
-// Gentle cheerful rhythmic pulse during Rainbow Fever Mode
-const FEVER_LOOP_HZ = [261.63, 329.63, 392.0, 523.25, 440.0, 392.0, 329.63, 392.0];
-
-export function startFeverPulse() {
-  if (!enabled || feverTimerId !== null || typeof window === 'undefined') return;
-  feverStep = 0;
-  feverTimerId = window.setInterval(() => {
-    if (!enabled || document.hidden) return;
-    const hz = FEVER_LOOP_HZ[feverStep % FEVER_LOOP_HZ.length];
-    playMarimba(hz * 0.5, 0.13, 0.038, 0, 0.01);
-    if (feverStep % 2 === 1) {
-      playMarimba(hz * 2, 0.09, 0.024, 0, 0.008);
-    }
-    feverStep += 1;
-  }, 190);
-}
-
-export function stopFeverPulse() {
-  if (feverTimerId !== null) {
-    clearInterval(feverTimerId);
-    feverTimerId = null;
-  }
-}

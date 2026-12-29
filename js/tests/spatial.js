@@ -1,10 +1,10 @@
 // Spatial Sequence (Corsi Block-Tapping Task) — Visuospatial Working Memory
 // Upgraded with glossy 3D toy tiles, 110ms input buffering, golden bonus tiles,
-// escalating pentatonic marimba cues, combo/Fever bursts, and visibility pause.
-import { playSpatialTile, playCorrect } from '../audio.js?v=5';
-import { hapticSuccess } from '../haptics.js?v=5';
-import { JUICE_CONFIG } from '../config/juice-config.js?v=5';
-import { isHintSeen, markHintSeen } from '../engine/combo.js?v=5';
+// escalating pentatonic marimba cues, combo bursts, and visibility pause.
+import { playSpatialTile, playCorrect } from '../audio.js?v=6';
+import { hapticSuccess } from '../haptics.js?v=6';
+import { JUICE_CONFIG } from '../config/juice-config.js?v=6';
+import { isHintSeen, markHintSeen } from '../engine/combo.js?v=6';
 
 const START_SPAN = 3;
 const MAX_SPAN = 12;
@@ -146,7 +146,7 @@ export function runSpatialTest(container, { onProgress, onComplete, juice = {} }
         el.classList.add('is-lit');
         if (isMysteryStep) el.classList.add('is-mystery');
         stepDots[step]?.classList.add('is-watch');
-        playSpatialTile(step, combo?.feverActive);
+        playSpatialTile(step);
         const rect = el.getBoundingClientRect();
         vfx?.spawnRing(rect.left + rect.width / 2, rect.top + rect.height / 2, isMysteryStep ? '#FFE066' : '#3B82F6', 64);
         schedule(() => el.classList.remove('is-lit'), FLASH_MS);
@@ -222,7 +222,7 @@ export function runSpatialTest(container, { onProgress, onComplete, juice = {} }
       const isMystery = idx === mysteryTileIdx && userIndex === sequence.length - 1;
       tile.classList.add('is-correct');
       stepDots[userIndex]?.classList.add('is-hit');
-      playSpatialTile(userIndex, combo?.feverActive);
+      playSpatialTile(userIndex);
       combo?.registerHit({
         x,
         y,
@@ -242,7 +242,7 @@ export function runSpatialTest(container, { onProgress, onComplete, juice = {} }
         const gRect = gridEl.getBoundingClientRect();
         vfx?.burstConfetti(gRect.left + gRect.width / 2, gRect.top + gRect.height / 2, 22);
         schedule(() => {
-          playCorrect(span, combo?.feverActive);
+          playCorrect(span);
           hapticSuccess();
         }, 90);
 

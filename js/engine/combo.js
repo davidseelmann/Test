@@ -1,23 +1,19 @@
-// Combo Meter, Rainbow Fever Mode & Gameplay-Earned Toybox Progression Store.
+// Combo Meter & Gameplay-Earned Toybox Progression Store.
 // All stars & unlockables are 100% earned through play and persisted locally.
 
-import { JUICE_CONFIG } from '../config/juice-config.js?v=5';
-import { THEME_LIST, COSMETICS_CATALOG, getTheme } from '../config/theme-config.js?v=5';
-import { TEST_MAP } from '../tests/catalog.js?v=5';
+import { JUICE_CONFIG } from '../config/juice-config.js?v=6';
+import { THEME_LIST, COSMETICS_CATALOG, getTheme } from '../config/theme-config.js?v=6';
+import { TEST_MAP } from '../tests/catalog.js?v=6';
 import {
   playComboChime,
   playPickup,
-  playFeverStart,
   playError,
-  startFeverPulse,
-  stopFeverPulse,
-} from '../audio.js?v=5';
+} from '../audio.js?v=6';
 import {
   hapticCombo,
-  hapticFever,
   hapticMystery,
   hapticError,
-} from '../haptics.js?v=5';
+} from '../haptics.js?v=6';
 
 const LS_PROGRESSION_KEY = 'cadence_toybox_v1';
 
@@ -165,26 +161,24 @@ export function computeRoundStars(testId, primaryMetric, metrics, prevSessions, 
     if (primaryMetric > 0 && primaryMetric <= 28 && errs <= 1) stars = 3;
   }
 
-  if (comboStats?.maxStreak >= JUICE_CONFIG.combo.feverThreshold && stars < 3) {
+  if (comboStats?.maxStreak >= JUICE_CONFIG.combo.streakGoal && stars < 3) {
     stars += 1;
   }
 
-  const feverBonus = comboStats?.enteredFever ? 2 : 0;
   const mysteryBonus = (comboStats?.mysteryHits || 0) * JUICE_CONFIG.mystery.bonusStars;
   const newBestBonus = isNewBest && prevRuns.length > 0 ? 2 : 0;
-  const totalEarned = stars + feverBonus + mysteryBonus + newBestBonus;
+  const totalEarned = stars + mysteryBonus + newBestBonus;
 
   return {
     stars,
     isNewBest,
-    feverBonus,
     mysteryBonus,
     newBestBonus,
     totalEarned,
   };
 }
 
-// Live per-round Combo & Rainbow Fever controller
+// Live per-round Combo controller
 export class ComboSession {
   constructor({ vfx, mascot, onUpdate } = {}) {
     this.vfx = vfx || null;
@@ -194,12 +188,8 @@ export class ComboSession {
     this.streak = 0;
     this.maxStreak = 0;
     this.charge = 0; // 0..1
-    this.feverActive = false;
-    this.feverRemaining = 0;
-    this.enteredFever = false;
     this.mysteryHits = 0;
     this.liveBonusStars = 0;
-    this.timerId = null;
     this.paused = false;
     this.destroyed = false;
 
@@ -212,59 +202,6 @@ export class ComboSession {
 
   setPaused(paused) {
     this.paused = Boolean(paused);
-    if (this.paused) stopFeverPulse();
-    else if (this.feverActive && !this.destroyed) startFeverPulse();
-  }
-
-  _startFeverTick() {
-    if (this.timerId !== null) clearInterval(this.timerId);
-    const stepMs = 80;
-    this.timerId = window.setInterval(() => {
-      if (this.destroyed || this.paused || !this.feverActive) return;
-      this.feverRemaining = Math.max(0, this.feverRemaining - stepMs / 1000);
-      this.charge = this.feverRemaining / JUICE_CONFIG.combo.feverDurationSec;
-      if (this.feverRemaining <= 0) {
-        this.endFever();
-      } else {
-        this.emit();
-      }
-    }, stepMs);
-  }
-
-  startFever(x, y) {
-    this.feverActive = true;
-    this.enteredFever = true;
-    this.feverRemaining = JUICE_CONFIG.combo.feverDurationSec;
-    this.charge = 1;
-    this.vfx?.setFeverMode(true);
-    this.vfx?.burstConfetti(x, y, 28);
-    this.vfx?.spawnRing(x, y, '#FFE066', 160);
-    this.vfx?.spawnPopup(x, y - 34, 'RAINBOW FEVER! x3', '#FFE066', 1.32);
-    this.vfx?.triggerHitFlash(0.28);
-    this.vfx?.triggerHitstop(JUICE_CONFIG.hitstop.feverMs);
-    this.vfx?.addTrauma(JUICE_CONFIG.shake.traumaFever);
-    this.vfx?.zoomPunch(0.042);
-    this.mascot?.setMood('fever');
-    this.mascot?.bounce(1.3);
-    playFeverStart();
-    hapticFever();
-    startFeverPulse();
-    this._startFeverTick();
-    this.emit();
-  }
-
-  endFever() {
-    this.feverActive = false;
-    this.feverRemaining = 0;
-    this.charge = 0;
-    if (this.timerId !== null) {
-      clearInterval(this.timerId);
-      this.timerId = null;
-    }
-    this.vfx?.setFeverMode(false);
-    stopFeverPulse();
-    this.mascot?.setMood('idle');
-    this.emit();
   }
 
   registerHit({ x = window.innerWidth / 2, y = window.innerHeight / 2, label = '', color = '#15B87B', isMystery = false, skipSound = false } = {}) {
@@ -278,7 +215,7 @@ export class ComboSession {
       playPickup(true);
       hapticMystery();
     } else if (!skipSound) {
-      playComboChime(this.streak - 1, this.feverActive);
+      playComboChime(this.streak - 1);
       hapticCombo(this.streak);
     }
 
@@ -286,33 +223,21 @@ export class ComboSession {
     const autoCallout = this.streak >= 2 ? callouts[Math.min(callouts.length - 1, this.streak - 2)] : '';
     const popupText = isMystery
       ? `MYSTERY +${JUICE_CONFIG.mystery.bonusStars}★!`
-      : (label || (this.feverActive ? `${autoCallout} x3` : autoCallout));
+      : (label || autoCallout);
 
-    const prevFever = this.feverActive;
-    if (!this.feverActive) {
-      this.charge = Math.min(1, this.streak / JUICE_CONFIG.combo.feverThreshold);
-      if (this.streak >= JUICE_CONFIG.combo.feverThreshold) {
-        this.startFever(x, y);
-        return;
-      }
-    } else {
-      // Slightly top up fever timer on hits
-      this.feverRemaining = Math.min(JUICE_CONFIG.combo.feverDurationSec, this.feverRemaining + 0.65);
-      this.charge = this.feverRemaining / JUICE_CONFIG.combo.feverDurationSec;
-      this.liveBonusStars += 1;
-    }
+    this.charge = Math.min(1, this.streak / JUICE_CONFIG.combo.streakGoal);
 
     this.vfx?.celebrateImpact(x, y, {
-      color: this.feverActive ? '#FFE066' : color,
+      color,
       label: popupText,
-      isMajor: this.streak >= 3 || prevFever,
+      isMajor: this.streak >= 3,
       isMystery,
     });
     if (isMystery) {
       this.vfx?.burstConfetti(x, y, 18);
     }
 
-    this.mascot?.setMood(this.feverActive ? 'fever' : 'happy', this.feverActive ? 0 : 0.45);
+    this.mascot?.setMood('happy', 0.45);
     this.mascot?.bounce(isMystery ? 1.25 : 0.85);
     this.emit();
   }
@@ -320,11 +245,7 @@ export class ComboSession {
   registerMiss({ x = window.innerWidth / 2, y = window.innerHeight / 2, label = 'OOPS!' } = {}) {
     if (this.destroyed) return;
     this.streak = 0;
-    if (this.feverActive) {
-      this.endFever();
-    } else {
-      this.charge = Math.max(0, this.charge - 0.5);
-    }
+    this.charge = 0;
     playError();
     hapticError();
     this.vfx?.addTrauma(JUICE_CONFIG.shake.traumaError, 1, 0);
@@ -337,7 +258,6 @@ export class ComboSession {
     return {
       streak: this.streak,
       maxStreak: this.maxStreak,
-      enteredFever: this.enteredFever,
       mysteryHits: this.mysteryHits,
       liveBonusStars: this.liveBonusStars,
     };
@@ -347,19 +267,11 @@ export class ComboSession {
     this.onUpdate?.({
       streak: this.streak,
       charge: this.charge,
-      feverActive: this.feverActive,
-      multiplier: this.feverActive ? JUICE_CONFIG.combo.multiplierFever : JUICE_CONFIG.combo.multiplierBase,
       liveBonusStars: this.liveBonusStars,
     });
   }
 
   destroy() {
     this.destroyed = true;
-    if (this.timerId !== null) {
-      clearInterval(this.timerId);
-      this.timerId = null;
-    }
-    this.vfx?.setFeverMode(false);
-    stopFeverPulse();
   }
 }

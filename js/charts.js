@@ -1,6 +1,6 @@
 // Custom responsive SVG visualizers for standardized z-scores & exercise distributions.
-import { formatZ, formatZShort, normalPdf } from './stats.js?v=5';
-import { formatPrimaryValue } from './tests/catalog.js?v=5';
+import { formatZ, formatZShort, normalPdf } from './stats.js?v=6';
+import { formatPrimaryValue } from './tests/catalog.js?v=6';
 
 function themeColors() {
   const s = typeof document !== 'undefined' ? getComputedStyle(document.documentElement) : null;

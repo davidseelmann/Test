@@ -1,7 +1,7 @@
 // Second-order damped spring physics & volume-preserving squash-and-stretch rig.
 // Zero heap allocations per step() so 60-120fps loops stay GC-free.
 
-import { JUICE_CONFIG } from '../config/juice-config.js?v=5';
+import { JUICE_CONFIG } from '../config/juice-config.js?v=6';
 
 function resolvePreset(preset) {
   if (!preset) return JUICE_CONFIG.spring.bouncy;
